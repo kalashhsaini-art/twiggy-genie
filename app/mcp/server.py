@@ -103,14 +103,18 @@ def get_menu(restaurant_id: str) -> list:
 def add_to_cart(user_id: int, dish_id: str, quantity: int = 1) -> str:
     """Add a dish to the user's cart."""
     conn = sqlite3.connect("twiggy.db")
-    validate_dish_for_user(conn, user_id, dish_id)
-    conn.execute(
-        "INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
-        (user_id, dish_id, quantity)
-    )
-    conn.commit()
-    conn.close()
-    return "Item added to cart"
+    conn.row_factory = sqlite3.Row
+
+    try:
+        validate_dish_for_user(conn, user_id, dish_id)
+        conn.execute(
+            "INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
+            (user_id, dish_id, quantity)
+        )
+        conn.commit()
+        return "Item added to cart"
+    finally:
+        conn.close()
 
 
 @mcp.tool()
@@ -118,43 +122,70 @@ def view_cart(user_id: int) -> list:
     """View items in the user's cart."""
     conn = sqlite3.connect("twiggy.db")
     conn.row_factory = sqlite3.Row
-    rows = conn.execute(
-        """SELECT c.dish_id, c.quantity, d.*
-           FROM cart c JOIN dishes d ON c.dish_id = d.id
-           WHERE c.user_id = ?""",
-        (user_id,)
-    ).fetchall()
-    conn.close()
-    return [dict(row) for row in rows]
+
+    try:
+        rows = conn.execute(
+            """SELECT c.dish_id, c.quantity, d.*
+               FROM cart c JOIN dishes d ON c.dish_id = d.id
+               WHERE c.user_id = ?""",
+            (user_id,)
+        ).fetchall()
+        return [dict(row) for row in rows]
+    finally:
+        conn.close()
 
 
 @mcp.tool()
 def preview_order(user_id: int) -> dict:
     """Preview cart total before placing an order."""
     import uuid
+
     conn = sqlite3.connect("twiggy.db")
-    validate_user_cart(conn, user_id)
     conn.row_factory = sqlite3.Row
-    items = conn.execute(
-        """SELECT c.quantity, d.* FROM cart c
-           JOIN dishes d ON c.dish_id = d.id
-           WHERE c.user_id = ?""", (user_id,)
-    ).fetchall()
-    if not items:
+
+    try:
+        validate_user_cart(conn, user_id)
+
+        items = conn.execute(
+            """SELECT c.quantity, d.*
+               FROM cart c
+               JOIN dishes d ON c.dish_id = d.id
+               WHERE c.user_id = ?""",
+            (user_id,)
+        ).fetchall()
+
+        if not items:
+            return {"error": "Cart is empty"}
+
+        total = sum(
+            int(item["price"]) * int(item["quantity"])
+            for item in items
+        )
+
+        if total > 2000:
+            return {
+                "error": "Order exceeds ₹2,000. Please confirm before proceeding.",
+                "requires_confirmation": True,
+                "total": total
+            }
+
+        confirmation_id = str(uuid.uuid4())
+
+        conn.execute(
+            """INSERT INTO order_previews
+               (user_id, confirmation_id, total)
+               VALUES (?, ?, ?)""",
+            (user_id, confirmation_id, total)
+        )
+        conn.commit()
+
+        return {
+            "confirmation_id": confirmation_id,
+            "total": total
+        }
+
+    finally:
         conn.close()
-        return {"error": "Cart is empty"}
-    total = sum(int(item["price"]) * item["quantity"] for item in items)
-    if total > 2000:
-        conn.close()
-        return {"error": "Order exceeds ₹2,000. Please confirm before proceeding.", "requires_confirmation": True, "total": total}
-    confirmation_id = str(uuid.uuid4())
-    conn.execute(
-        "INSERT INTO order_previews (user_id, confirmation_id, total) VALUES (?, ?, ?)",
-        (user_id, confirmation_id, total)
-    )
-    conn.commit()
-    conn.close()
-    return {"confirmation_id": confirmation_id, "total": total}
 
 
 @mcp.tool()
@@ -163,46 +194,59 @@ def place_order(confirmation_id: str) -> dict:
     conn = sqlite3.connect("twiggy.db")
     conn.row_factory = sqlite3.Row
 
-    preview = conn.execute(
-        "SELECT * FROM order_previews WHERE confirmation_id = ?",
-        (confirmation_id,)
-    ).fetchone()
+    try:
+        preview = conn.execute(
+            "SELECT * FROM order_previews WHERE confirmation_id = ?",
+            (confirmation_id,)
+        ).fetchone()
 
-    if not preview:
-        conn.close()
-        return {"error": "Invalid confirmation ID"}
+        if not preview:
+            return {"error": "Invalid confirmation ID"}
 
-    user_id = preview["user_id"]
-    validate_user_cart(conn, user_id)
-    items = conn.execute(
-        "SELECT c.dish_id, c.quantity, d.price FROM cart c JOIN dishes d ON c.dish_id = d.id WHERE c.user_id = ?",
-        (user_id,)
-    ).fetchall()
+        user_id = preview["user_id"]
+        validate_user_cart(conn, user_id)
 
-    if not items:
-        conn.close()
-        return {"error": "Cart is empty"}
+        items = conn.execute(
+            """SELECT c.dish_id, c.quantity, d.price
+               FROM cart c
+               JOIN dishes d ON c.dish_id = d.id
+               WHERE c.user_id = ?""",
+            (user_id,)
+        ).fetchall()
 
-    cursor = conn.execute(
-        "INSERT INTO orders (user_id, total, status, confirmation_id) VALUES (?, ?, 'PLACED', ?)",
-        (user_id, preview["total"], confirmation_id)
-    )
-    order_id = cursor.lastrowid
+        if not items:
+            return {"error": "Cart is empty"}
 
-    for item in items:
-        conn.execute(
-            "INSERT INTO order_items (order_id, dish_id, quantity, price) VALUES (?, ?, ?, ?)",
-            (order_id, item["dish_id"], item["quantity"], item["price"])
+        cursor = conn.execute(
+            """INSERT INTO orders
+               (user_id, total, status, confirmation_id)
+               VALUES (?, ?, ?, ?)""",
+            (user_id, preview["total"], "PLACED", confirmation_id)
         )
+        order_id = cursor.lastrowid
 
-    conn.execute("DELETE FROM cart WHERE user_id = ?", (user_id,))
-    conn.execute("DELETE FROM order_previews WHERE confirmation_id = ?", (confirmation_id,))
-    conn.commit()
-    conn.close()
+        for item in items:
+            conn.execute(
+                """INSERT INTO order_items
+                   (order_id, dish_id, quantity, price)
+                   VALUES (?, ?, ?, ?)""",
+                (order_id, item["dish_id"], item["quantity"], item["price"])
+            )
 
-    return {"order_id": order_id, "status": "PLACED"}
+        conn.execute("DELETE FROM cart WHERE user_id = ?", (user_id,))
+        conn.execute(
+            "DELETE FROM order_previews WHERE confirmation_id = ?",
+            (confirmation_id,)
+        )
+        conn.commit()
 
+        return {"order_id": order_id, "status": "PLACED"}
 
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 @mcp.tool()
 def track_order(order_id: int) -> dict:
     """Track an order and advance its delivery status."""
@@ -266,3 +310,4 @@ def cancel_order(order_id: int) -> dict:
 
 if __name__ == "__main__":
     mcp.run(transport="http", port=8003)
+

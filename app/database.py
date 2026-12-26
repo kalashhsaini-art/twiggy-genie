@@ -13,7 +13,8 @@ def init_db():
             name TEXT,
             city TEXT,
             diet TEXT,
-            budget INTEGER DEFAULT 500
+            budget INTEGER DEFAULT 500,
+    allergens TEXT DEFAULT '[]'
         )
     """)
     conn.commit()
