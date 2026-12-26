@@ -63,10 +63,15 @@ def validate_dish_for_user(conn, user_id, dish_id):
     import json
 
     user = conn.execute(
-        "SELECT diet, allergens FROM users WHERE id = ?", (user_id,)
+        "SELECT diet, allergens FROM users WHERE id = ?",
+        (user_id,)
     ).fetchone()
+
     dish = conn.execute(
-        "SELECT veg_type, jain_friendly, allergens FROM dishes WHERE id = ?",
+        """SELECT "veg type" AS veg_type,
+                  "jain friendly" AS jain_friendly,
+                  "allergens " AS allergens
+           FROM dishes WHERE id = ?""",
         (dish_id,)
     ).fetchone()
 
@@ -77,12 +82,12 @@ def validate_dish_for_user(conn, user_id, dish_id):
     veg = str(dish["veg_type"] or "").strip().lower()
 
     allowed = {
-        "veg": {"veg"},
-        "vegetarian": {"veg"},
-        "jain": {"veg"},
-        "eggetarian": {"veg", "egg", "eggs"},
-        "nonveg": {"veg", "egg", "eggs", "nonveg", "non veg", "non-veg"},
-        "non-veg": {"veg", "egg", "eggs", "nonveg", "non veg", "non-veg"}
+        "veg": {"veg", "vegetarian"},
+        "vegetarian": {"veg", "vegetarian"},
+        "jain": {"veg", "vegetarian"},
+        "eggetarian": {"veg", "vegetarian", "egg", "eggs"},
+        "nonveg": {"veg", "vegetarian", "egg", "eggs", "nonveg", "non veg", "non-veg"},
+        "non-veg": {"veg", "vegetarian", "egg", "eggs", "nonveg", "non veg", "non-veg"},
     }
 
     if diet in allowed and veg not in allowed[diet]:
@@ -98,6 +103,7 @@ def validate_dish_for_user(conn, user_id, dish_id):
             return set()
 
     conflicts = values(user["allergens"]) & values(dish["allergens"])
+
     if conflicts:
         raise HTTPException(
             status_code=400,
@@ -107,7 +113,8 @@ def validate_dish_for_user(conn, user_id, dish_id):
 
 def validate_user_cart(conn, user_id):
     items = conn.execute(
-        "SELECT dish_id FROM cart WHERE user_id = ?", (user_id,)
+        "SELECT dish_id FROM cart WHERE user_id = ?",
+        (user_id,)
     ).fetchall()
 
     for item in items:
