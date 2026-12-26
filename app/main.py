@@ -625,16 +625,3 @@ def filter_menu_by_price(min_price: int = 0, max_price: int = 10000):
         return [dict(row) for row in rows]
     finally:
         conn.close()
-
-@app.post("/cart/add")
-def add_to_cart(item: CartItem):
-    conn = get_db()
-    try:
-        conn.execute(
-            "INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
-            (item.user_id, item.dish_id, item.quantity)
-        )
-        conn.commit()
-        return {"message": "Dish added to cart"}
-    finally:
-        conn.close()

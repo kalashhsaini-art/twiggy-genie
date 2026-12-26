@@ -20,10 +20,14 @@ def parse_allergens(value):
 
 def validate_dish_for_user(conn, user_id, dish_id):
     user = conn.execute(
-        "SELECT diet, allergens FROM users WHERE id = ?", (user_id,)
+        "SELECT diet, allergens FROM users WHERE id = ?",
+        (user_id,)
     ).fetchone()
     dish = conn.execute(
-        'SELECT veg_type AS veg_type, jain_friendly, allergens FROM dishes WHERE id = ?',
+        """SELECT "veg type" AS veg_type,
+                  "jain friendly" AS jain_friendly,
+                  "allergens " AS allergens
+           FROM dishes WHERE id = ?""",
         (dish_id,)
     ).fetchone()
 
@@ -60,31 +64,38 @@ def validate_user_cart(conn, user_id):
 
 @mcp.tool()
 def search_restaurants(city: str, query: str = "") -> list:
+    """Search restaurants by city and optional restaurant or dish name."""
     conn = sqlite3.connect("twiggy.db")
     conn.row_factory = sqlite3.Row
-    columns = [r["name"] for r in conn.execute("PRAGMA table_info(restaurants)")]
-    if not columns:
+
+    try:
+        sql = """
+            SELECT DISTINCT r.*
+            FROM restaurants r
+            LEFT JOIN dishes d ON d.restaurant_id = r.id
+            WHERE LOWER(TRIM(r.city)) = LOWER(TRIM(?))
+        """
+        params = [city]
+
+        if query:
+            sql += """
+                AND (
+                    LOWER(r.name) LIKE LOWER(?)
+                    OR LOWER(d.name) LIKE LOWER(?)
+                )
+            """
+            keyword = f"%{query}%"
+            params.extend([keyword, keyword])
+
+        sql += " ORDER BY r.name LIMIT 100"
+
+        return [
+            dict(row)
+            for row in conn.execute(sql, params).fetchall()
+        ]
+    finally:
         conn.close()
-        return []
-    sql = "SELECT DISTINCT r.* FROM restaurants r"
-    params = []
-    if query:
-        sql += " LEFT JOIN dishes d ON d.restaurant_id = r.id"
-        conditions = ["LOWER(CAST(r.name AS TEXT)) LIKE LOWER(?)"]
-        params.append(f"%{query}%")
-        if "city" in columns:
-            conditions.append("LOWER(CAST(r.city AS TEXT)) LIKE LOWER(?)")
-            params.append(f"%{city}%")
-        conditions.append("LOWER(CAST(d.name AS TEXT)) LIKE LOWER(?)")
-        params.append(f"%{query}%")
-        sql += " WHERE (" + " OR ".join(conditions) + ")"
-    elif "city" in columns:
-        sql += " WHERE LOWER(r.city) = LOWER(?)"
-        params.append(city)
-    sql += " LIMIT 100"
-    results = [dict(row) for row in conn.execute(sql, params)]
-    conn.close()
-    return results
+
 
 @mcp.tool()
 def get_menu(restaurant_id: str) -> list:
