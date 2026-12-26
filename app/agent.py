@@ -1,0 +1,26 @@
+import json
+from fastmcp import Client
+from app.mcp.server import mcp
+
+async def run_tool(tool_name: str, arguments: dict):
+    async with Client(mcp) as client:
+        result = await client.call_tool(tool_name, arguments)
+
+        if result.is_error:
+            return {"error": str(getattr(result, "content", []))}
+
+        structured = getattr(result, "structured_content", None)
+        if structured is not None:
+            return structured
+
+        content = getattr(result, "content", None) or []
+
+        for item in content:
+            text = getattr(item, "text", None)
+            if text:
+                try:
+                    return json.loads(text)
+                except (json.JSONDecodeError, TypeError):
+                    return {"result": text}
+
+        return {"result": "Tool completed but returned no content."}

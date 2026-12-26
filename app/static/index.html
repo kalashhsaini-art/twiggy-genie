@@ -20,6 +20,21 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <button onclick="send()">Search</button>
 
 <div id="chat"></div>
+<button onclick="showMenu(null, 'All Dishes')">View All Dishes</button>
+<input id="dishSearch" placeholder="Search dishes..." oninput="filterDishes(this.value)">
+<select id="cuisineFilter" onchange="filterCuisine(this.value)">
+<option value="">All Cuisines</option>
+<option>Indian</option>
+<option>Chinese</option>
+<option>Italian</option>
+<option>Mexican</option>
+<option>Continental</option>
+</select>
+<select id="dietFilter" onchange="filterDiet(this.value)">
+<option value="">All Dishes</option>
+<option value="veg">Vegetarian</option>
+<option value="nonveg">Non-Vegetarian</option>
+</select>
 <div id="menu"></div>
 
 <div id="cart">
@@ -41,7 +56,7 @@ let userId = localStorage.getItem('twiggy_user_id');
 let accessToken = localStorage.getItem('twiggy_access_token');
 
 async function initUser(){
- 
+
  try{
   const response=await fetch('/api/eval/token',{method:'POST'});
   const data=await response.json();
@@ -98,73 +113,81 @@ async function send(){
  }
 }
 
-async function showMenu(id,name){
- const menu=document.getElementById('menu');
- menu.textContent='Loading menu...';
 
- try{
-  const response=await fetch('/restaurants/'+id+'/menu');
-  const data=await response.json();
+async function showMenu(id, name) {
+    const menu = document.getElementById('menu');
+    menu.textContent = 'Loading all dishes...';
 
-  if(!response.ok) throw new Error('Menu request failed');
+    try {
+        const response = await fetch('/menu', {
+            headers: {'Authorization': 'Bearer ' + accessToken}
+        });
 
-  menu.innerHTML='';
+        const data = await response.json();
+        if (!response.ok) throw new Error('Menu request failed');
 
-  const heading=document.createElement('h3');
-  heading.textContent=name+' - Menu';
-  menu.appendChild(heading);
+        const dishes = Array.isArray(data) ? data : (data.dishes || data.menu || []);
+        window.allDishes = dishes;
 
-  data.menu.forEach(d=>{
-   const item=document.createElement('div');
-   item.className='dish';
+        menu.innerHTML = '';
+        const heading = document.createElement('h3');
+        heading.textContent = 'Complete Menu (' + dishes.length + ' dishes)';
+        menu.appendChild(heading);
 
-   const info=document.createElement('p');
-   info.textContent=d.name+' | ₹'+d.price;
+        dishes.forEach(d => {
+            const item = document.createElement('div');
+            item.className = 'dish';
 
-   const qty=document.createElement('input');
-   qty.type='number';
-   qty.min='1';
-   qty.value='1';
-   qty.style.width='55px';
+            const info = document.createElement('p');
+            info.textContent = (d.name || 'Unnamed dish') + ' - ₹' + (d.price ?? 'N/A');
+            item.dataset.cuisine = d.cuisine || '';
+            item.dataset.diet = d.veg_type || '';
 
-   const btn=document.createElement('button');
-   btn.textContent='Add to Cart';
-   btn.onclick=()=>addToCart(d.id,qty.value);
+            const qty = document.createElement('input');
+            qty.type = 'number';
+            qty.min = '1';
+            qty.value = '1';
+            qty.style.width = '55px';
 
-   item.append(info,qty,btn);
-   menu.appendChild(item);
-  });
- }catch(e){
-  menu.textContent='Could not load menu: '+e.message;
- }
+            const btn = document.createElement('button');
+            btn.textContent = 'Add to Cart';
+            btn.onclick = () => addToCart(d.id, qty.value);
+
+            item.append(info, qty, btn);
+            menu.appendChild(item);
+        });
+    } catch (e) {
+        menu.textContent = 'Could not load menu: ' + e.message;
+    }
 }
+async function addToCart(dishId, quantity) {
+    if (!userId || !accessToken) {
+        alert('User is not ready. Refresh the page.');
+        return;
+    }
 
-async function addToCart(dishId,quantity){
- if(!userId){
-  alert('User is not ready. Refresh the page.');
-  return;
- }
+    try {
+        const response = await fetch('/cart/add', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Authorization': 'Bearer ' + accessToken
+            },
+            body: JSON.stringify({
+                user_id: Number(userId),
+                dish_id: String(dishId),
+                quantity: Number(quantity)
+            })
+        });
 
- try{
-  const response=await fetch('/cart/add',{
-   method:'POST',
-   headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
-   body:JSON.stringify({
-    user_id:Number(userId),
-    dish_id:dishId,
-    quantity:Number(quantity)
-   })
-  });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Could not add item');
 
-  const data=await response.json();
-
-  if(!response.ok) throw new Error(data.detail||'Could not add item');
-
-  alert('Item added to cart!');
-  loadCart();
- }catch(e){
-  alert('Add to cart failed: '+e.message);
- }
+        alert('Item added to cart!');
+        loadCart();
+    } catch (e) {
+        alert('Add to cart failed: ' + e.message);
+    }
 }
 
 async function trackOrder(){
@@ -221,7 +244,15 @@ async function previewOrder(){
 
   if(!response.ok)throw new Error(data.detail||'Preview failed');
 
-  const confirmation=confirm(
+  if(Number(data.total) > 2000){
+const highValueConfirm = confirm('Your order exceeds ₹2,000. Do you want to continue?');
+if(!highValueConfirm){
+box.textContent='Order not placed.';
+return;
+}
+}
+
+const confirmation=confirm(
    'Order total: ₹'+data.total+'\\nDo you want to place this order?'
   );
 
@@ -244,37 +275,86 @@ async function previewOrder(){
  }
 }
 
-async function loadCart(){
- if(!userId)return;
+async function loadCart() {
+    if (!userId || !accessToken) return;
 
- const itemsBox=document.getElementById('cartItems');
- itemsBox.textContent='Loading cart...';
+    const itemsBox = document.getElementById('cartItems');
+    itemsBox.textContent = 'Loading cart...';
 
- try{
-  const response=await fetch('/cart/'+userId,{headers:{'Authorization':'Bearer '+accessToken}});
-  const data=await response.json();
+    try {
+        const response = await fetch('/cart/' + userId, {
+            headers: {'Authorization': 'Bearer ' + accessToken}
+        });
 
-  if(!response.ok) throw new Error('Cart request failed');
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.detail || 'Cart request failed');
 
-  itemsBox.innerHTML='';
+        const items = Array.isArray(data) ? data : (data.items || data.cart || []);
+        itemsBox.innerHTML = '';
 
-  if(!data.items || data.items.length===0){
-   itemsBox.textContent='Your cart is empty.';
-  }else{
-   data.items.forEach(item=>{
-    const row=document.createElement('p');
-    row.textContent=item.name+' × '+item.quantity+' = ₹'+item.subtotal;
-    itemsBox.appendChild(row);
-   });
-  }
+        if (items.length === 0) {
+            itemsBox.textContent = 'Your cart is empty.';
+        } else {
+            items.forEach(item => {
+                const row = document.createElement('p');
+                row.textContent = (item.name || item.dish_name || item.dish_id || 'Dish')
+                    + ' | Quantity: ' + (item.quantity ?? 1)
+                    + ' | Subtotal: ₹' + (item.subtotal ?? item.price ?? 'N/A');
+                itemsBox.appendChild(row);
+            });
+        }
 
-  document.getElementById('total').textContent='Total: ₹'+data.total;
- }catch(e){
-  itemsBox.textContent='Could not load cart: '+e.message;
- }
+        const total = document.getElementById('total');
+        if (total) total.textContent = 'Total: ₹' + (data.total ?? 'N/A');
+
+    } catch (e) {
+        itemsBox.textContent = 'Could not load cart: ' + e.message;
+    }
 }
 
 initUser();
 </script>
 </body>
 </html>
+
+<script>
+function filterDishes(query) {
+    document.querySelectorAll('#menu .dish').forEach(dish => {
+        dish.style.display = dish.textContent.toLowerCase().includes(query.toLowerCase()) ? '' : 'none';
+    });
+}
+</script>
+
+<script>
+function filterCuisine(cuisine) {
+    document.querySelectorAll('#menu .dish').forEach(dish => {
+        dish.style.display = !cuisine || dish.textContent.toLowerCase().includes(cuisine.toLowerCase()) ? '' : 'none';
+    });
+}
+</script>
+
+<script>
+function applyDishFilters() {
+    const search = (document.getElementById('dishSearch')?.value || '').toLowerCase();
+    const cuisine = (document.getElementById('cuisineFilter')?.value || '').toLowerCase();
+    const diet = (document.getElementById('dietFilter')?.value || '').toLowerCase();
+
+    document.querySelectorAll('#menu .dish').forEach(dish => {
+        const name = dish.textContent.toLowerCase();
+        const c = (dish.dataset.cuisine || '').toLowerCase();
+        const d = (dish.dataset.diet || '').toLowerCase();
+
+        const searchMatch = name.includes(search);
+        const cuisineMatch = !cuisine || c.includes(cuisine);
+        const dietMatch = !diet ||
+            (diet === 'veg' ? ['veg', 'vegetarian'].includes(d) :
+            ['nonveg', 'non-veg', 'non veg'].includes(d));
+
+        dish.style.display = searchMatch && cuisineMatch && dietMatch ? '' : 'none';
+    });
+}
+
+function filterDishes() { applyDishFilters(); }
+function filterCuisine() { applyDishFilters(); }
+function filterDiet() { applyDishFilters(); }
+</script>

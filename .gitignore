@@ -221,3 +221,17 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Twiggy Genie generated files
+*.log
+*.db
+*.bak
+app/main.py.backup*
+app/main.py.bak*
+app/main.py.closed_guard_backup
+app/main.py.dietbak
+app/main_backup.py
+twiggy_genie_v1.zip
+__pycache__/
+*.backup*
+*.safety-backup
