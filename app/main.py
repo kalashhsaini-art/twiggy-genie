@@ -1,3 +1,4 @@
+import math
 from fastapi.responses import JSONResponse
 from fastapi import Request
 import uuid
@@ -6,6 +7,16 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from app.database import get_db, init_db
+
+
+def calculate_travel_minutes(lat1, lng1, lat2, lng2):
+    radius = 6371
+    a1, a2 = math.radians(lat1), math.radians(lat2)
+    da = math.radians(lat2-lat1)
+    dl = math.radians(lng2-lng1)
+    a = math.sin(da/2)**2 + math.cos(a1)*math.cos(a2)*math.sin(dl/2)**2
+    distance = 2*radius*math.asin(math.sqrt(a))
+    return math.ceil(distance*2)
 
 app = FastAPI(title="Twiggy Genie API")
 
@@ -333,7 +344,7 @@ def preview_order(user_id: int, request: Request):
 
 
 @app.post("/orders/place")
-def place_order(confirmation_id: str, request: Request):
+def place_order(confirmation_id: str, request: Request, delivery_lat: float | None = None, delivery_lng: float | None = None):
     conn = get_db()
     preview = conn.execute(
         "SELECT * FROM order_previews WHERE confirmation_id = ?",
@@ -383,6 +394,11 @@ def place_order(confirmation_id: str, request: Request):
         VALUES (?, ?, ?, ?)
     """, (user_id, preview["total"], "PLACED", confirmation_id))
 
+    delivery_eta_minutes = None
+    if delivery_lat is not None and delivery_lng is not None:
+        eta_rows = conn.execute("SELECT d.prep_minutes, r.lat, r.lng FROM cart c JOIN dishes d ON c.dish_id=d.id JOIN restaurants r ON d.restaurant_id=r.id WHERE c.user_id=?", (user_id,)).fetchall()
+        if eta_rows:
+            delivery_eta_minutes = max(int(x[0]) + calculate_travel_minutes(float(x[1]), float(x[2]), delivery_lat, delivery_lng) for x in eta_rows)
     order_id = cursor.lastrowid
 
     for item in items:
@@ -403,6 +419,7 @@ def place_order(confirmation_id: str, request: Request):
 
     return {
         "order_id": order_id,
+        "delivery_eta_minutes": delivery_eta_minutes,
         "status": "PLACED",
         "message": "Order placed successfully"
     }
