@@ -59,8 +59,9 @@ def search_restaurants_impl(city: str, query: str = "") -> list:
         params = [city]
         if query:
             sql += """ AND (LOWER(r.name) LIKE LOWER(?)
-                         OR LOWER(d.name) LIKE LOWER(?))"""
-            params.extend([f"%{query}%", f"%{query}%"])
+                         OR LOWER(d.name) LIKE LOWER(?)
+                         OR LOWER(r.cuisine) LIKE LOWER(?))"""
+            params.extend([f"%{query}%", f"%{query}%", f"%{query}%"])
         sql += " ORDER BY r.rating DESC, r.name LIMIT 100"
         return [dict(row) for row in conn.execute(sql, params).fetchall()]
     finally:
