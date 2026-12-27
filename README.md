@@ -130,3 +130,7 @@ Docker Compose persists the database in the `twiggy-data` volume. Back it up bef
 **Public deployment safety:** `TWIGGY_DISABLE_EVAL_TOKEN=1` disables the challenge-only `POST /api/eval/token` route. Keep it enabled on public deployments. Set it to `0` only for isolated challenge evaluation/local testing. Create normal users through `/auth/signup` instead. Do not publish `.env` or real credentials.
 
 This Docker setup is a self-hostable deployment package, not proof that the project has been deployed to a public hosting provider. A persistent volume is required because the app uses SQLite.
+
+### Remote MCP client smoke test
+
+The Docker CI smoke test also connects to the mapped `/mcp` endpoint using a separate FastMCP client process, obtains a disposable CI-only bearer token, verifies all ten required tools are discoverable, and calls `search_restaurants`. The challenge token helper is enabled only inside that throwaway CI container; keep `TWIGGY_DISABLE_EVAL_TOKEN=1` for public deployments.
