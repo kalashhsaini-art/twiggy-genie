@@ -38,7 +38,7 @@ Keep the original restaurant IDs (`R001`–`R120`) and dish IDs (`D0001`–`D300
 Use Python 3.10 or newer, then install dependencies:
 
 ```bash
-python -m pip install fastapi uvicorn pydantic fastmcp
+python -m pip install -r requirements.txt
 ```
 
 ## Initialize the database
@@ -64,10 +64,10 @@ uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
 In a separate terminal:
 
 ```bash
-python app/mcp/server.py
+python -m app.mcp.server
 ```
 
-The MCP server uses the same SQLite database file, `twiggy.db`, as the API.
+The MCP server uses the same SQLite database file, `twiggy.db`, as the API. Its Streamable HTTP endpoint is `http://localhost:8003/mcp` and requires the bearer token returned by `POST /api/eval/token`. Pass it as `Authorization: Bearer <access_token>` on MCP requests. The browser UI creates a profile token using the city, diet, allergens, and budget fields.
 
 ## Authentication
 
@@ -89,7 +89,7 @@ Start the API, then run:
 python tests/evaluate.py
 ```
 
-The evaluation script sends the 40 supplied sample intents to `POST /api/chat`. The project challenge requires at least 25 intents to be evaluated end to end.
+The evaluation script sends all 40 supplied sample intents to `POST /api/chat`, validates dietary/allergen/budget/confirmation expectations, and writes `evaluation-results.json` with pass rate, violations, latency, MCP tool-call count, and estimated hosted-model cost. At least 25 intents must be evaluated. The current deterministic agent does not call a hosted LLM, so estimated model cost is reported as zero.
 
 ## License
 
