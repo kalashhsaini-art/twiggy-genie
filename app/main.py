@@ -382,25 +382,31 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
 @app.get("/orders/track/{order_id}")
 def track_order(order_id: int, request: Request):
     conn = get_db()
-    order = conn.execute(
-        "SELECT * FROM orders WHERE id = ?", (order_id,)
-    ).fetchone()
+    try:
+        order = conn.execute(
+            "SELECT * FROM orders WHERE id = ?", (order_id,)
+        ).fetchone()
 
-    if not order:
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
+
+        if order["user_id"] != request.state.user_id:
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+        current = order["status"]
+        if current in stages and current != "DELIVERED":
+            current = stages[stages.index(current) + 1]
+            conn.execute("UPDATE orders SET status = ? WHERE id = ?", (current, order_id))
+            conn.commit()
+
+        return {
+            "order_id": order["id"],
+            "status": current,
+            "message": "Order status updated successfully"
+        }
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Order not found")
-
-    if order["user_id"] != request.state.user_id:
-        conn.close()
-        raise HTTPException(status_code=403, detail="Access denied")
-
-    result = {
-        "order_id": order["id"],
-        "status": order["status"],
-        "message": "Order status fetched successfully"
-    }
-    conn.close()
-    return result
 
 
 @app.post("/orders/cancel/{order_id}")
