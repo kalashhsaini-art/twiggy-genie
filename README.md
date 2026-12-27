@@ -8,7 +8,7 @@ Twiggy Genie is an AI-powered food-ordering assistant for discovering restaurant
 - Menu browsing and dish search.
 - Dietary checks for vegetarian, non-vegetarian, eggetarian, vegan, and Jain profiles.
 - Exact allergen matching, including JSON, comma-separated, and semicolon-separated dataset values.
-- Cart management with quantity validation.
+- Cart management with quantity validation, quantity edits, and item removal.
 - Order preview and confirmation before placement.
 - Restaurant availability checks before an order is placed.
 - Bearer-token protection for cart and order endpoints.
