@@ -303,7 +303,8 @@ def track_order(order_id: int, user_id: int) -> dict:
             status = stages[stages.index(status) + 1]
             conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
             conn.commit()
-        return {"order_id": order_id, "status": status}
+        return {"order_id": order_id, "status": status,
+                "delivery_eta_minutes": order["delivery_eta_minutes"]}
     finally:
         conn.close()
 
