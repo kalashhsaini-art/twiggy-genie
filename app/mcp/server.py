@@ -1,6 +1,7 @@
 import contextvars
 import json
 import sqlite3
+import time
 import uuid
 
 from app.order_snapshot import build_cart_snapshot, snapshot_matches
@@ -207,9 +208,9 @@ def preview_order(user_id: int) -> dict:
             return {"error": "Order exceeds the user's saved budget."}
         confirmation_id = str(uuid.uuid4())
         conn.execute(
-            """INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot)
-               VALUES (?, ?, ?, ?)""",
-            (uid, confirmation_id, total, cart_snapshot)
+            """INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot, expires_at)
+               VALUES (?, ?, ?, ?, ?)""",
+            (uid, confirmation_id, total, cart_snapshot, time.time() + 600)
         )
         conn.commit()
         return {
@@ -235,6 +236,10 @@ def place_order(confirmation_id: str, high_value_confirmed: bool = False) -> dic
         if not preview:
             return {"error": "Invalid or already-used confirmation ID"}
         uid = scoped_user_id(preview["user_id"])
+        if not preview["expires_at"] or time.time() >= float(preview["expires_at"]):
+            conn.execute("DELETE FROM order_previews WHERE confirmation_id = ?", (confirmation_id,))
+            conn.commit()
+            return {"error": "Confirmation expired. Create a new preview."}
         validate_user_cart(conn, uid)
         items = conn.execute(
             """SELECT c.dish_id, c.quantity, d.price, r.is_open
