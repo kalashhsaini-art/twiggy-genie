@@ -40,4 +40,9 @@ jobs:
           cat /tmp/twiggy-api.log
           exit 1
       - name: Evaluate all 40 challenge intents
-        run: python tests/evaluate.py
+        run: |
+          python tests/evaluate.py || {
+            echo "Commerce API logs:"
+            cat /tmp/twiggy-api.log
+            exit 1
+          }
