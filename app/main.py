@@ -529,10 +529,22 @@ async def genie_chat(payload: dict):
                "get", "me", "i", "want", "would", "like", "to", "eat", "some",
                "under", "within", "in", "minutes", "minute", "mins", "arrives",
                "arrive", "that", "is", "am", "a", "an", "the", "for", "two",
-               "spicy", "light", "lunch", "dinner", "breakfast"}
+               "spicy", "light", "lunch", "dinner", "breakfast", "jain",
+               "vegetarian", "vegetarian", "nonveg", "nonvegetarian",
+               "eggetarian", "vegan", "allergic", "allergy", "without",
+               "free", "no", "peanut", "peanuts", "dairy", "milk", "soy",
+               "gluten", "egg", "shellfish", "tree", "nut", "nuts",
+               "chinese", "indian", "italian", "mexican", "continental",
+               "cuisine", "under", "budget", "arrive", "arrives", "fast"}
     terms = [x.lower() for x in re.findall(r"[a-zA-Z]+", message)
              if x.lower() not in generic and len(x) > 2]
-    if not terms:
+    follow_up_only = bool(re.match(r"^(make it|make that|change it|same|that|two|it)\\b", message, re.I))
+    has_broad_preference = any(x in message.lower() for x in
+                               ("spicy", "light", "lunch", "dinner", "breakfast",
+                                "vegetarian", "jain", "vegan", "chinese", "indian",
+                                "italian", "mexican", "dessert", "under", "allergic",
+                                "without", "no ", "food"))
+    if follow_up_only or (not terms and not has_broad_preference):
         return {"reply": "What dish or cuisine would you prefer?", "results": [],
                 "needs_clarification": True}
 
@@ -540,6 +552,7 @@ async def genie_chat(payload: dict):
     try:
         rows = conn.execute("""
             SELECT d.*, r.name AS restaurant_name, r.city AS restaurant_city,
+                   r.cuisine AS restaurant_cuisine,
                    r.is_open AS restaurant_is_open, r.rating AS restaurant_rating
             FROM dishes d JOIN restaurants r ON d.restaurant_id = r.id
             WHERE LOWER(r.city) = LOWER(?)
@@ -568,17 +581,27 @@ async def genie_chat(payload: dict):
                 continue
             if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
                 continue
-            searchable = " ".join(str(dish.get(k, "")) for k in ("name", "restaurant_name"))
-            if not any(term in searchable.lower() for term in terms):
+            searchable = " ".join(str(dish.get(k, "")) for k in
+                                  ("name", "restaurant_name", "restaurant_cuisine"))
+            if terms and not any(term in searchable.lower() for term in terms):
+                continue
+            if "spicy" in message.lower() and int(dish.get("spice_level") or 0) < 3:
                 continue
             results.append(dish)
 
+        quantity_match = re.search(r"\\b(\\d+)\\b", message)
+        requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
         results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
+        for dish in results:
+            dish["requested_quantity"] = requested_quantity
+            dish["estimated_total"] = int(dish.get("price") or 0) * requested_quantity
         if not results:
             return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
                     "results": [], "needs_clarification": True}
+        high_value = any(int(x.get("estimated_total") or 0) > 2000 for x in results[:20])
         return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
-                "results": results[:20], "needs_confirmation_before_order": True}
+                "results": results[:20], "needs_confirmation_before_order": True,
+                "requires_high_value_confirmation": high_value}
     finally:
         conn.close()
 
