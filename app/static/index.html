@@ -13,6 +13,7 @@ main{max-width:1120px;margin:0 auto;padding:30px 34px 38px;background:rgba(255,2
 .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:-.04em;font-size:20px}
 .brand-mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#347eae,#174d75);color:#e8f7ff;display:grid;place-items:center;font-size:23px;box-shadow:0 7px 18px #173f3230}
 .header-note,.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--green2)}
+.header-note{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right}.header-note .byline{font-size:10px;letter-spacing:.08em;text-transform:none;color:#7390a5;font-weight:700}
 .hero{position:relative;overflow:hidden;padding:42px 38px;margin-bottom:28px;border-radius:23px;background:linear-gradient(90deg,rgba(15,54,82,.94),rgba(20,76,111,.76) 58%,rgba(20,76,111,.34)),url("https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=1600&q=85") center/cover;color:#fff}
 .hero:after{content:"";position:absolute;width:260px;height:260px;border:1px solid #ffffff24;border-radius:50%;right:7%;top:-115px;box-shadow:0 0 0 28px #ffffff08,0 0 0 58px #ffffff06}
 .hero h1{position:relative;z-index:1;margin:8px 0 8px;font-size:clamp(30px,5vw,48px);line-height:1.04;letter-spacing:-.055em;max-width:650px}
@@ -31,9 +32,9 @@ button:hover{background:linear-gradient(135deg,#24648f,#174968);transform:transl
 button:active{transform:translateY(0)}
 .restaurant,.dish{padding:17px 18px;margin:12px 0;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 24px #32688b12;overflow:hidden}
 .dish p{margin:2px 0 10px;color:#4d5d53}
-#mealSuggestions{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0;color:#47614e;font-size:13px}
+#mealSuggestions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0;color:#47614e;font-size:13px}
 #mealSuggestions p{margin:0;padding:9px 13px;background:#eaf5ff;border:1px solid #d6eaff;border-radius:999px}
-#chat{margin:18px 0;padding:18px;background:linear-gradient(145deg,#f3f9ff,#fff);border:1px solid var(--line);border-radius:18px;min-height:64px}
+#chat{margin:10px 0;padding:14px;background:linear-gradient(145deg,#f3f9ff,#fff);border:1px solid var(--line);border-radius:18px;min-height:0}#chat:empty{display:none}
 #chat>small{color:#63806b;font-weight:700}
 #chat>p{color:#25382d}
 #cart{background:linear-gradient(145deg,#eaf5ff,#f8fcff);padding:24px;border:1px solid #d9eafa;border-radius:22px;margin-top:30px}
@@ -56,11 +57,12 @@ small{color:var(--muted)}
 #homePanel>h2:first-child{margin-top:0}
 #profilePanel>h2:first-child{margin-top:0}
 #ordersPanel #cart{margin-top:0}
-@media(max-width:650px){.app-nav{top:4px}.app-nav .nav-tab{padding:10px 6px;font-size:12px}}
+@media(max-width:650px){.app-nav{top:4px}.app-nav .nav-tab{padding:10px 6px;font-size:12px}.header-note{display:flex;font-size:9px;letter-spacing:.09em}.header-note .byline{font-size:9px}.menu-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.menu-controls input{grid-column:1/-1;width:100%;min-width:0}.menu-controls select{width:100%;min-width:0}.menu-controls button{grid-column:1/-1}}
 
 .advanced-options{margin:16px 0;padding:13px 15px;border:1px solid var(--line);border-radius:14px;background:#f6fbff}
 .advanced-options summary{cursor:pointer;font-weight:750;color:var(--green);font-size:14px}
 .advanced-options[open] summary{margin-bottom:12px}
+.menu-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:10px 0 14px}.menu-controls input{flex:1 1 190px;min-width:150px;margin:0}.menu-controls select{flex:1 1 145px;min-width:135px;margin:0}.menu-controls button{margin:0;white-space:nowrap}
 .profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;max-width:760px;margin:22px 0}
 .profile-form label{display:flex;flex-direction:column;gap:8px;color:#526158;font-size:13px;font-weight:750;min-width:0}
 .profile-form input,.profile-form select{width:100%;min-height:50px;border-radius:13px;padding:13px 15px}
@@ -90,7 +92,7 @@ small{color:var(--muted)}
 </head>
 <body>
 <main>
-<header class="app-header"><div class="brand"><span class="brand-mark">✦</span><span>twiggy<span style="color:#6b8e55">.</span>genie</span></div><span class="header-note">Your personal food concierge</span></header>
+<header class="app-header"><div class="brand"><span class="brand-mark">✦</span><span>twiggy<span style="color:#6b8e55">.</span>genie</span></div><span class="header-note"><span>Your food, your way</span><span class="byline">by Kalashh</span></span></header>
 <nav class="app-nav" aria-label="Main navigation">
 <button class="nav-tab active" data-tab="home" onclick="setActiveTab('home')">Discover</button>
 <button class="nav-tab" data-tab="orders" onclick="setActiveTab('orders')">Cart & Orders</button>
@@ -131,6 +133,7 @@ small{color:var(--muted)}
 <div id="mealSuggestions"></div>
 <div id="chat"></div>
 <details class="advanced-options"><summary>Browse full menu & filters</summary>
+<div class="menu-controls">
 <button onclick="showMenu(null, 'All Dishes')">View All Dishes</button>
 <input id="dishSearch" placeholder="Search dishes..." oninput="filterDishes(this.value)">
 <select id="cuisineFilter" onchange="filterCuisine(this.value)">
@@ -146,6 +149,7 @@ small{color:var(--muted)}
 <option value="veg">Vegetarian</option>
 <option value="nonveg">Non-Vegetarian</option>
 </select>
+</div>
 <div id="menu"></div>
 </details>
 </section>
