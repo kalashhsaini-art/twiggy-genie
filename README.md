@@ -134,3 +134,7 @@ This Docker setup is a self-hostable deployment package, not proof that the proj
 ## Security scanning
 
 GitHub Actions runs Gitleaks against the checked-out repository history on pushes and pull requests. The workflow checks the full available Git history (`fetch-depth: 0`) and redacts findings in logs. A clean scan is evidence for the history included in that run; rotate any credential that is ever found and remove exposed credentials from the affected systems. This automated check does not replace provider-side secret revocation or a manual review of deployment configuration.
+
+### Remote MCP client smoke test
+
+The Docker CI smoke test connects to the mapped `/mcp` endpoint using a separate FastMCP client process, obtains a disposable CI-only bearer token, verifies all ten required tools are discoverable, and calls `search_restaurants`. The challenge token helper is enabled only inside that throwaway CI container; keep `TWIGGY_DISABLE_EVAL_TOKEN=1` for public deployments.
