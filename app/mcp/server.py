@@ -46,8 +46,7 @@ def validate_user_cart(conn, user_id):
         validate_dish_for_user(conn, user_id, row["dish_id"])
 
 
-@mcp.tool()
-def search_restaurants(city: str, query: str = "") -> list:
+def search_restaurants_impl(city: str, query: str = "") -> list:
     """Search restaurants in a city by restaurant or dish name."""
     conn = get_conn()
     try:
@@ -60,8 +59,9 @@ def search_restaurants(city: str, query: str = "") -> list:
         params = [city]
         if query:
             sql += """ AND (LOWER(r.name) LIKE LOWER(?)
-                         OR LOWER(d.name) LIKE LOWER(?))"""
-            params.extend([f"%{query}%", f"%{query}%"])
+                         OR LOWER(d.name) LIKE LOWER(?)
+                         OR LOWER(r.cuisine) LIKE LOWER(?))"""
+            params.extend([f"%{query}%", f"%{query}%", f"%{query}%"])
         sql += " ORDER BY r.rating DESC, r.name LIMIT 100"
         return [dict(row) for row in conn.execute(sql, params).fetchall()]
     finally:
@@ -69,7 +69,12 @@ def search_restaurants(city: str, query: str = "") -> list:
 
 
 @mcp.tool()
-def get_menu(restaurant_id: str) -> list:
+def search_restaurants(city: str, query: str = "") -> list:
+    """Search restaurants in a city by restaurant, dish, or cuisine name."""
+    return search_restaurants_impl(city, query)
+
+
+def get_menu_impl(restaurant_id: str) -> list:
     """Get the menu for a restaurant ID."""
     conn = get_conn()
     try:
@@ -80,6 +85,12 @@ def get_menu(restaurant_id: str) -> list:
         return [dict(row) for row in rows]
     finally:
         conn.close()
+
+
+@mcp.tool()
+def get_menu(restaurant_id: str) -> list:
+    """Get the menu for a restaurant ID."""
+    return get_menu_impl(restaurant_id)
 
 
 @mcp.tool()

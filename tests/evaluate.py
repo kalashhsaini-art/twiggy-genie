@@ -28,6 +28,8 @@ def check_intent(intent, data):
     expect = intent.get("expect", {})
     results = data.get("results", [])
     violations = []
+    if not expect.get("asks_clarifying_question") and int(data.get("mcp_tool_calls", 0)) < 1:
+        violations.append("Genie did not execute its MCP discovery tools")
     profile = intent.get("profile", {})
     diet = str(profile.get("diet", "any")).lower()
 

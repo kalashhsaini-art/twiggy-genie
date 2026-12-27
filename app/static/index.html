@@ -89,12 +89,37 @@ async function initUser(){
  }
 }
 
+window.lastSearchResults = window.lastSearchResults || [];
+window.pendingCartQuantity = null;
+
 async function send(){
  const input=document.getElementById('msg');
  const chat=document.getElementById('chat');
  const message=input.value.trim();
  if(!message)return;
- input.value=''; chat.textContent='Searching...';
+ input.value='';
+ const quantityEdit=message.match(/(?:make it|change it to|set quantity to)\s*(\d+)/i);
+ if(quantityEdit && window.lastSearchResults.length){
+  const quantity=Number(quantityEdit[1]);
+  if(window.lastSearchResults.length===1){
+   chat.textContent='Updating '+window.lastSearchResults[0].name+' to quantity '+quantity+'.';
+   await addToCart(window.lastSearchResults[0].id,quantity);
+  }else{
+   window.pendingCartQuantity=quantity;
+   chat.textContent='Which dish should have quantity '+quantity+'? Type its name.';
+  }
+  return;
+ }
+ if(window.pendingCartQuantity && window.lastSearchResults.length){
+  const chosen=window.lastSearchResults.find(d=>String(d.name).toLowerCase().includes(message.toLowerCase()));
+  if(chosen){
+   const quantity=window.pendingCartQuantity; window.pendingCartQuantity=null;
+   chat.textContent='Updating '+chosen.name+' to quantity '+quantity+'.';
+   await addToCart(chosen.id,quantity);
+   return;
+  }
+ }
+ chat.textContent='Searching...';
  try{
   const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
   const response=await fetch('/api/chat',{
@@ -105,12 +130,13 @@ async function send(){
   if(!response.ok)throw new Error(data.detail||'Search failed');
   chat.replaceChildren();
   const reply=document.createElement('p'); reply.textContent=data.reply||'Here are the matching dishes.'; chat.appendChild(reply);
-  (data.results||[]).forEach(d=>{
+  window.lastSearchResults=data.results||[];
+  (window.lastSearchResults).forEach(d=>{
    const card=document.createElement('div'); card.className='dish';
    const info=document.createElement('p');
    info.textContent=d.name+' | '+d.restaurant_name+' | ₹'+d.price+' | '+d.prep_minutes+' min';
    const add=document.createElement('button'); add.textContent='Add to Cart';
-   add.onclick=()=>addToCart(d.id,1);
+   add.onclick=()=>addToCart(d.id,d.requested_quantity||1);
    card.append(info,add); chat.appendChild(card);
   });
  }catch(e){chat.textContent='Search failed: '+e.message;}
@@ -210,6 +236,13 @@ async function trackOrder(){
    btn.textContent='Cancel Order';
    btn.onclick=()=>cancelOrder(id);
    box.appendChild(btn);
+  }
+  if(!['DELIVERED','CANCELLED'].includes(data.status)){
+   const note=document.createElement('p');
+   note.textContent='Refreshing order status in 10 seconds...';
+   box.appendChild(note);
+   window.clearTimeout(window.twiggyTrackTimer);
+   window.twiggyTrackTimer=window.setTimeout(trackOrder,10000);
   }
  }catch(e){
   box.textContent='Tracking failed: '+e.message;

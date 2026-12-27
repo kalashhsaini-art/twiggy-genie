@@ -654,11 +654,14 @@ async def genie_chat(payload: dict):
     for dish in results:
         dish["requested_quantity"] = requested_quantity
         dish["estimated_total"] = int(dish.get("price") or 0) * requested_quantity
+    high_value = requested_quantity >= 10 or any(
+        int(x.get("estimated_total") or 0) > 2000 for x in results[:20]
+    )
     if not results:
         return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
                 "results": [], "needs_clarification": True,
+                "requires_high_value_confirmation": high_value,
                 "mcp_tool_calls": mcp_tool_calls}
-    high_value = any(int(x.get("estimated_total") or 0) > 2000 for x in results[:20])
     return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
             "results": results[:20], "needs_confirmation_before_order": True,
             "requires_high_value_confirmation": high_value,

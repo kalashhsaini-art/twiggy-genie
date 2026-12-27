@@ -40,4 +40,16 @@ jobs:
           cat /tmp/twiggy-api.log
           exit 1
       - name: Evaluate all 40 challenge intents
-        run: python tests/evaluate.py
+        run: |
+          python tests/evaluate.py || {
+            echo "Commerce API logs:"
+            cat /tmp/twiggy-api.log
+            exit 1
+          }
+      - name: Upload evaluation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: twiggy-evaluation-results
+          path: evaluation-results.json
+          if-no-files-found: warn
