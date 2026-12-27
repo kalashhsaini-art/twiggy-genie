@@ -302,19 +302,19 @@ function handleExpiredSession(){
  localStorage.removeItem('twiggy_access_token');
  localStorage.removeItem('twiggy_user_id');
  accessToken=null; userId=null;
- showAuthPanel(profile);
+ showAuthPanel(profile,'Your previous session expired. Please sign in again.');
 }
-function showAuthPanel(profile){
- setActiveTab('orders');
- const box=document.getElementById('cartItems'); box.replaceChildren();
- const heading=document.createElement('h3'); heading.textContent='Sign in or create an account';
- const name=document.createElement('input'); name.placeholder='Name (new account only)';
- const email=document.createElement('input'); email.type='email'; email.placeholder='Email';
- const password=document.createElement('input'); password.type='password'; password.placeholder='Password (8+ characters)';
- const status=document.createElement('p');
+function showAuthPanel(profile,message){
+ setActiveTab('profile');
+ const box=document.getElementById('profileAuth'); box.replaceChildren();
+ const heading=document.createElement('strong'); heading.textContent='Sign in to manage your profile and orders';
+ const email=document.createElement('input'); email.type='email'; email.autocomplete='email'; email.placeholder='Email';
+ const password=document.createElement('input'); password.type='password'; password.autocomplete='current-password'; password.placeholder='Password';
+ const name=document.createElement('input'); name.autocomplete='name'; name.placeholder='Name (only for a new account)';
+ const status=document.createElement('p'); status.textContent=message||'Sign in to load your saved profile.';
  async function submit(mode){
   status.textContent=mode==='signup'?'Creating account…':'Signing in…';
-  const body=mode==='signup'?{name:name.value.trim(),email:email.value.trim(),password:password.value,city:profile.city,address:profile.address,diet:profile.diet,allergens:profile.allergens,budget:profile.budget}:{email:email.value.trim(),password:password.value};
+  const body=mode==='signup'?{name:name.value.trim(),email:email.value.trim(),password:password.value,city:profile.city||'Delhi',address:profile.address||'',diet:profile.diet||'veg',allergens:profile.allergens||[],budget:Number(profile.budget||500)}:{email:email.value.trim(),password:password.value};
   try{
    const response=await fetch(mode==='signup'?'/auth/signup':'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
    const data=await response.json(); if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));
@@ -322,12 +322,24 @@ function showAuthPanel(profile){
    const me=await meResponse.json(); if(!meResponse.ok)throw new Error(typeof me.detail==='string'?me.detail:JSON.stringify(me.detail||me));
    profile.city=me.city; profile.address=me.address||''; profile.diet=me.diet; profile.budget=me.budget;
    profile.allergens=Array.isArray(me.allergens)?me.allergens:JSON.parse(me.allergens||'[]');
-   saveAuth(data.token,me,profile); box.textContent='Signed in successfully.';
+   saveAuth(data.token,me,profile); box.replaceChildren();
+   document.getElementById('profileStatus').textContent='Signed in successfully. Your saved profile is ready.';
   }catch(e){status.textContent=e.message;}
  }
  const login=document.createElement('button'); login.textContent='Sign in'; login.onclick=()=>submit('login');
  const signup=document.createElement('button'); signup.textContent='Create account'; signup.onclick=()=>submit('signup');
- box.append(heading,name,email,password,login,signup,status);
+ box.append(heading,email,password,name,login,signup,status);
+}
+async function restoreSession(){
+ const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
+ if(!accessToken||!userId){showAuthPanel(profile);return;}
+ try{
+  const response=await fetch('/api/me',{headers:{'Authorization':'Bearer '+accessToken}});
+  const me=await response.json();
+  if(!response.ok){if(response.status===401){handleExpiredSession();return;}throw new Error(me.detail||'Could not restore session');}
+  saveAuth(accessToken,me,profile);
+  document.getElementById('profileAuth').replaceChildren();
+ }catch(e){document.getElementById('profileStatus').textContent='Could not restore your session. Please sign in again.';}
 }
 async function initUser(){
  const profile={
@@ -345,7 +357,7 @@ async function initUser(){
   if(!accessToken) throw new Error('Please sign in first, then save your profile.');
   const response=await fetch('/api/me',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},body:JSON.stringify(profile)});
   const data=await response.json();
-  if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:'Could not save profile.');
+  if(!response.ok){if(response.status===401){handleExpiredSession();throw new Error('Your session expired. Please sign in again.');}throw new Error(typeof data.detail==='string'?data.detail:'Could not save profile.');}
   saveAuth(accessToken,data,profile);
   status.textContent='Profile saved successfully.';
  }catch(e){
@@ -721,9 +733,11 @@ async function loadCart() {
     }
 }
 
-initUser();
+restoreSession();
 joinGroupFromLink();
 loadMealSuggestions();
+let heroSlideIndex=0;
+setInterval(()=>{const slides=document.querySelectorAll('.hero-slide');if(slides.length<2)return;slides[heroSlideIndex].classList.remove('active');heroSlideIndex=(heroSlideIndex+1)%slides.length;slides[heroSlideIndex].classList.add('active');},5000);
 </script>
 </body>
 </html>
