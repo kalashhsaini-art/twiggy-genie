@@ -59,6 +59,37 @@ class DietaryGuardTests(unittest.TestCase):
             check_dishes(self.conn, 1, ["MISSING"])
         self.assertEqual(error.exception.status_code, 404)
 
+    def test_blocks_non_jain_dish(self):
+        self.conn.execute("UPDATE users SET diet = 'jain' WHERE id = 1")
+        self.conn.execute("UPDATE dishes SET jain_friendly = 0 WHERE id = 'D1'")
+        self.conn.commit()
+        with self.assertRaises(HTTPException):
+            check_dishes(self.conn, 1, ["D1"])
+
+    def test_allows_vegan_dish_for_vegetarian(self):
+        self.conn.execute("UPDATE dishes SET veg_type = 'vegan' WHERE id = 'D1'")
+        self.conn.commit()
+        self.assertTrue(check_dishes(self.conn, 1, ["D1"]))
+
+    def test_blocks_nonvegan_dish_for_vegan(self):
+        self.conn.execute("UPDATE users SET diet = 'vegan' WHERE id = 1")
+        self.conn.commit()
+        with self.assertRaises(HTTPException):
+            check_dishes(self.conn, 1, ["D1"])
+
+    def test_parses_csv_allergens(self):
+        self.conn.execute("UPDATE users SET allergens = 'milk, peanut' WHERE id = 1")
+        self.conn.execute("UPDATE dishes SET allergens = 'peanut;soy' WHERE id = 'D1'")
+        self.conn.commit()
+        with self.assertRaises(HTTPException) as error:
+            check_dishes(self.conn, 1, ["D1"])
+        self.assertIn("peanut", error.exception.detail)
+
+    def test_reports_missing_user(self):
+        with self.assertRaises(HTTPException) as error:
+            check_dishes(self.conn, 999, ["D1"])
+        self.assertEqual(error.exception.status_code, 404)
+
 
 if __name__ == "__main__":
     unittest.main()
