@@ -67,7 +67,7 @@ In a separate terminal:
 python -m app.mcp.server
 ```
 
-The MCP server uses the same SQLite database file, `twiggy.db`, as the API. Its Streamable HTTP endpoint is `http://localhost:8003/mcp` and requires the bearer token returned by `POST /api/eval/token`. Pass it as `Authorization: Bearer <access_token>` on MCP requests. The browser UI creates a profile token using the city, diet, allergens, and budget fields.
+The MCP server uses the same SQLite database file, `twiggy.db`, as the API. Its Streamable HTTP endpoint is `http://localhost:8003/mcp` and requires the bearer token returned by `POST /api/eval/token`. Pass it as `Authorization: Bearer <access_token>` on MCP requests. When the challenge token helper is disabled, the browser UI presents email/password sign-in and account creation instead.
 
 ## Authentication
 
@@ -89,7 +89,7 @@ Start the API, then run:
 python tests/evaluate.py
 ```
 
-The evaluation script sends all 40 supplied sample intents to `POST /api/chat`, validates dietary/allergen/budget/confirmation expectations, and writes `evaluation-results.json` with pass rate, violations, latency, MCP tool-call count, and estimated hosted-model cost. At least 25 intents must be evaluated. The current deterministic agent does not call a hosted LLM, so estimated model cost is reported as zero.
+The evaluation script sends all 40 supplied sample intents to `POST /api/chat`, validates dietary/allergen/budget/confirmation expectations, and writes `evaluation-results.json` with pass rate, violations, latency, MCP tool-call count, and estimated hosted-model cost. At least 25 intents must be evaluated. The default agent is deterministic; optional hosted-LLM search-phrase refinement is available when configured.
 
 ## License
 
@@ -104,7 +104,7 @@ The challenge token endpoint accepts exactly the profile fields diet (veg, jain,
 
 Conversation handling: the deterministic Genie carries recent user turns, resolves explicit dish substitutions (for example, replacing one named dish with another), and preserves the previous dish intent when the user adds short budget, preparation-time, dietary, or allergen constraints. This is bounded rule-based context handling, not open-ended LLM reasoning.
 
-Still requiring external setup or validation: hosted-LLM integration (requires a provider and secret key), live hosting and public incognito verification, external MCP-client certification, full Git-history secret scanning, and confirmation that the repository creation date satisfies the challenge unlock condition.
+External validation still required: public hosting and incognito verification, confirmation that the repository creation date satisfies the challenge unlock condition, and a live third-party MCP-client test against the deployed endpoint. CI already runs a container-based FastMCP client smoke test and a full-history Gitleaks scan. Hosted-LLM search-phrase refinement is optional and requires a provider key.
 
 AI usage log: ChatGPT assisted with code review, implementation, debugging, tests, and documentation. No hosted LLM API is invoked by the deterministic Genie or evaluation path.
 
