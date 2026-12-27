@@ -99,6 +99,10 @@ class GeniePreferenceMemoryTests(unittest.TestCase):
         self.assertTrue(any(x["name"] == "Paneer Tikka" for x in data["results"]))
 
     def test_quantity_total_must_fit_saved_budget(self):
+        conn = get_db()
+        conn.execute("UPDATE users SET budget = 500 WHERE id = ?", (self.user_id,))
+        conn.commit()
+        conn.close()
         calls = []
         async def no_rewrite(_message):
             return None
