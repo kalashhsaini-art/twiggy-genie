@@ -54,6 +54,9 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <h3 id="total">Total: ₹0</h3>
 <button onclick="loadCart()">Refresh Cart</button>
 <button onclick="previewOrder()">Preview Order</button>
+<button onclick="createGroupOrder()">Create group order link</button>
+<button onclick="speakLastReply()">Speak reply</button>
+<div id="groupPanel"></div>
 <div id="orderResult"></div>
 <h3>Track Your Order</h3>
 <input id="trackId" placeholder="Enter Order ID">
@@ -65,6 +68,47 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <script>
 let userId = localStorage.getItem('twiggy_user_id');
 let accessToken = localStorage.getItem('twiggy_access_token');
+
+async function createGroupOrder(){
+ const box=document.getElementById('groupPanel');
+ try{
+  const response=await fetch('/groups',{method:'POST',headers:{'Authorization':'Bearer '+accessToken}});
+  const data=await response.json(); if(!response.ok)throw new Error(JSON.stringify(data));
+  box.textContent='Share this link with friends: '+data.share_url+' (valid for 24 hours).';
+  const copy=document.createElement('button'); copy.textContent='Copy link';
+  copy.onclick=()=>navigator.clipboard.writeText(data.share_url); box.appendChild(copy);
+  const merge=document.createElement('button'); merge.textContent='Merge friends’ items into my cart';
+  merge.onclick=async()=>{const r=await fetch('/groups/'+data.share_token+'/merge',{method:'POST',headers:{'Authorization':'Bearer '+accessToken}});const v=await r.json();box.textContent=v.message||JSON.stringify(v);loadCart();};
+  box.appendChild(merge);
+ }catch(e){box.textContent='Could not create group order: '+e.message;}
+}
+
+async function joinGroupFromLink(){
+ const token=new URLSearchParams(location.search).get('group');
+ if(!token)return;
+ const box=document.getElementById('groupPanel');
+ box.textContent='You are joining a shared order. Add your dish below.';
+ const name=document.createElement('input');name.placeholder='Your name';name.value='Guest';
+ const dish=document.createElement('input');dish.placeholder='Dish ID (shown in menu)';
+ const qty=document.createElement('input');qty.type='number';qty.min='1';qty.value='1';qty.style.width='65px';
+ const add=document.createElement('button');add.textContent='Add to shared order';
+ const list=document.createElement('div');
+ add.onclick=async()=>{
+  const r=await fetch('/groups/'+encodeURIComponent(token)+'/items',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contributor_name:name.value||'Guest',dish_id:dish.value.trim(),quantity:Number(qty.value)})});
+  const v=await r.json();list.textContent=v.message||JSON.stringify(v);
+  if(r.ok)refreshGroup();
+ };
+ const refresh=document.createElement('button');refresh.textContent='View shared order';refresh.onclick=refreshGroup;
+ box.append(name,dish,qty,add,refresh,list);
+ async function refreshGroup(){const r=await fetch('/groups/'+encodeURIComponent(token));const v=await r.json();list.textContent=r.ok?JSON.stringify(v.items)+' | Total ₹'+v.total:JSON.stringify(v);}
+}
+
+function speakLastReply(){
+ const text=document.querySelector('#chat p')?.textContent||'';
+ if(!text||!window.speechSynthesis){alert('Speech output is not supported in this browser.');return;}
+ const utterance=new SpeechSynthesisUtterance(text);
+ utterance.lang='en-IN'; window.speechSynthesis.speak(utterance);
+}
 
 function startVoice(){
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -201,7 +245,7 @@ async function showMenu(id, name) {
             item.className = 'dish';
 
             const info = document.createElement('p');
-            info.textContent = (d.name || 'Unnamed dish') + ' - ₹' + (d.price ?? 'N/A');
+            info.textContent = (d.name || 'Unnamed dish') + ' [' + d.id + '] - ₹' + (d.price ?? 'N/A');
             item.dataset.cuisine = d.cuisine || '';
             item.dataset.diet = d.veg_type || '';
 
@@ -412,6 +456,7 @@ async function loadCart() {
 }
 
 initUser();
+joinGroupFromLink();
 </script>
 </body>
 </html>
