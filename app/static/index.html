@@ -152,7 +152,7 @@ async function send(){
   while(true){
    const part=await reader.read(); if(part.done)break;
    buffer+=decoder.decode(part.value,{stream:true});
-   const chunks=buffer.split('\\n\\n'); buffer=chunks.pop()||'';
+   const chunks=buffer.split('\n\n'); buffer=chunks.pop()||'';
    for(const chunk of chunks){
     const event=(chunk.match(/^event: (.+)$/m)||[])[1];
     const raw=(chunk.match(/^data: (.+)$/m)||[])[1];
@@ -264,7 +264,7 @@ async function trackOrder(){
   while(true){
    const part=await reader.read(); if(part.done)break;
    buffer+=decoder.decode(part.value,{stream:true});
-   const chunks=buffer.split('\\n\\n'); buffer=chunks.pop()||'';
+   const chunks=buffer.split('\n\n'); buffer=chunks.pop()||'';
    for(const chunk of chunks){
     const raw=(chunk.match(/^data: (.+)$/m)||[])[1]; if(!raw)continue;
     const item=JSON.parse(raw);
@@ -315,7 +315,7 @@ return;
 }
 
 const confirmation=confirm(
-   'Order total: ₹'+data.total+'\\nDo you want to place this order?'
+   'Order total: ₹'+data.total+'\nDo you want to place this order?'
   );
 
   if(!confirmation){
