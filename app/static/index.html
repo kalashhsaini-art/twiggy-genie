@@ -371,7 +371,10 @@ async function trackOrder(){
    for(const chunk of chunks){
     const raw=(chunk.match(/^data: (.+)$/m)||[])[1]; if(!raw)continue;
     const item=JSON.parse(raw);
-    box.textContent='Order ID: '+id+' | Live status: '+(item.status||item.message);
+    const eta=item.delivery_eta_minutes===null || item.delivery_eta_minutes===undefined
+     ? 'ETA unavailable'
+     : 'Estimated ETA: '+item.delivery_eta_minutes+' min';
+    box.textContent='Order ID: '+id+' | Live status: '+(item.status||item.message)+' | '+eta;
    }
   }
  }catch(e){box.textContent='Tracking failed: '+e.message;}
