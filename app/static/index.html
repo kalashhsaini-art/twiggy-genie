@@ -211,6 +211,13 @@ async function trackOrder(){
    btn.onclick=()=>cancelOrder(id);
    box.appendChild(btn);
   }
+  if(!['DELIVERED','CANCELLED'].includes(data.status)){
+   const note=document.createElement('p');
+   note.textContent='Refreshing order status in 10 seconds...';
+   box.appendChild(note);
+   window.clearTimeout(window.twiggyTrackTimer);
+   window.twiggyTrackTimer=window.setTimeout(trackOrder,10000);
+  }
  }catch(e){
   box.textContent='Tracking failed: '+e.message;
  }
