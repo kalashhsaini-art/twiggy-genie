@@ -19,37 +19,12 @@ def parse_allergens(value):
 
 
 def validate_dish_for_user(conn, user_id, dish_id):
-    user = conn.execute(
-        "SELECT diet, allergens FROM users WHERE id = ?",
-        (user_id,)
-    ).fetchone()
-    dish = conn.execute(
-        """SELECT veg_type, jain_friendly, allergens
-           FROM dishes WHERE id = ?""",
-        (dish_id,)
-    ).fetchone()
+    from app.guards import check_dishes
 
-    if not user or not dish:
-        raise ValueError("User or dish not found")
-
-    diet = str(user["diet"] or "").strip().lower()
-    veg_type = str(dish["veg_type"] or "").strip().lower()
-
-    if diet in ("veg", "vegetarian") and veg_type not in ("veg", "vegetarian", "jain"):
-        raise ValueError("This dish does not match the vegetarian diet")
-
-    if diet == "jain" and not bool(dish["jain_friendly"]):
-        raise ValueError("This dish is not marked Jain-friendly")
-
-    if diet == "eggetarian" and veg_type not in ("veg", "vegetarian", "jain", "egg", "eggetarian"):
-        raise ValueError("This dish does not match the eggetarian diet")
-
-    user_allergens = parse_allergens(user["allergens"])
-    dish_allergens = parse_allergens(dish["allergens"])
-    conflicts = user_allergens.intersection(dish_allergens)
-
-    if conflicts:
-        raise ValueError("Dish contains an allergen in the user's profile: " + ", ".join(sorted(conflicts)))
+    try:
+        return check_dishes(conn, user_id, [dish_id])
+    except Exception as error:
+        raise ValueError(str(getattr(error, "detail", error))) from error
 
 
 def validate_user_cart(conn, user_id):
