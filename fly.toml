@@ -1,5 +1,5 @@
-app = "twiggy-genie"
-primary_region = "bom"
+app = "twiggy-genie-rk410w"
+primary_region = "iad"
 
 [build]
 
@@ -9,7 +9,7 @@ primary_region = "bom"
   TWIGGY_DB_PATH = "/var/lib/twiggy/twiggy.db"
 
 [mounts]
-  source = "twiggy_data"
+  source = "twiggy"
   destination = "/var/lib/twiggy"
 
 [[services]]
