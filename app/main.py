@@ -896,6 +896,34 @@ async def weather_based_suggestions(city: str):
     return {"available": True, **result}
 
 
+def normalize_hinglish_message(message: str) -> str:
+    """Normalize common Hinglish food-order phrases for deterministic intent matching."""
+    import re
+
+    text = str(message or "").strip().lower()
+    replacements = (
+        (r"\\bkam\\s+teekha\\b", "less spicy"),
+        (r"\\bthoda\\s+kam\\s+teekha\\b", "less spicy"),
+        (r"\\bzyada\\s+teekha\\b", "spicy"),
+        (r"\\bbahut\\s+teekha\\b", "spicy"),
+        (r"\\bteekha\\b", "spicy"),
+        (r"\\bbina\\s+", "without "),
+        (r"\\bmere\\s+liye\\b", "for me"),
+        (r"\\bmujhe\\b", "i want"),
+        (r"\\bchahiye\\b", "want"),
+        (r"\\bkhana\\s+hai\\b", "want food"),
+        (r"\\bkuch\\b", "something"),
+        (r"\\bdo\\s+kar\\s+do\\b", "make it two"),
+        (r"\\b2\\s+kar\\s+do\\b", "make it two"),
+        (r"\\bkar\\s+do\\b", "please do"),
+        (r"\\baur\\b", "and"),
+        (r"\\bkam\\b", "less"),
+    )
+    for pattern, replacement in replacements:
+        text = re.sub(pattern, replacement, text, flags=re.I)
+    return re.sub(r"\\s+", " ", text).strip()
+
+
 def resolve_conversation_message(message: str, history: list) -> str:
     """Resolve short follow-ups and explicit dish substitutions from recent chat turns."""
     import re
@@ -934,6 +962,8 @@ async def genie_chat(payload: dict, request: Request):
     from app.guards import words, norm
 
     message = str(payload.get("message", "")).strip()
+    if str(payload.get("language", "en")).lower() == "hinglish":
+        message = normalize_hinglish_message(message)
     history = payload.get("history") if isinstance(payload.get("history"), list) else []
     search_message = resolve_conversation_message(message, history)
     profile = payload.get("profile") or {}
