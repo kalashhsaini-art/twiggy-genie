@@ -46,6 +46,8 @@ jobs:
             cat /tmp/twiggy-api.log
             exit 1
           }
+      - name: Build deployment Docker image
+        run: docker build --tag twiggy-genie:ci .
       - name: Upload evaluation report
         if: always()
         uses: actions/upload-artifact@v4
