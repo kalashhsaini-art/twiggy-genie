@@ -67,7 +67,12 @@ def search_restaurants_impl(city: str, query: str = "") -> list:
                          OR LOWER(r.cuisine) LIKE LOWER(?))"""
             params.extend([f"%{query}%", f"%{query}%", f"%{query}%"])
         sql += " ORDER BY r.rating DESC, r.name LIMIT 100"
-        return [dict(row) for row in conn.execute(sql, params).fetchall()]
+        # Free-text descriptions are untrusted and are not needed for discovery.
+        safe_fields = ("id", "name", "city", "cuisine", "rating", "price_band", "is_open")
+        return [
+            {key: dict(row).get(key) for key in safe_fields if key in dict(row)}
+            for row in conn.execute(sql, params).fetchall()
+        ]
     finally:
         conn.close()
 
@@ -86,7 +91,14 @@ def get_menu_impl(restaurant_id: str) -> list:
             "SELECT * FROM dishes WHERE restaurant_id = ? ORDER BY name",
             (restaurant_id,)
         ).fetchall()
-        return [dict(row) for row in rows]
+        # Exclude free-text descriptions/instructions from MCP tool output.
+        safe_fields = ("id", "restaurant_id", "name", "price", "veg_type",
+                       "jain_friendly", "spice_level", "allergens",
+                       "prep_minutes", "rating")
+        return [
+            {key: dict(row).get(key) for key in safe_fields if key in dict(row)}
+            for row in rows
+        ]
     finally:
         conn.close()
 
