@@ -79,9 +79,7 @@ def validate_dish_for_user(conn, user_id, dish_id):
     ).fetchone()
 
     dish = conn.execute(
-        """SELECT "veg type" AS veg_type,
-                  "jain friendly" AS jain_friendly,
-                  "allergens " AS allergens
+        """SELECT veg_type, jain_friendly, allergens
            FROM dishes WHERE id = ?""",
         (dish_id,)
     ).fetchone()
