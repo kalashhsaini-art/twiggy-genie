@@ -16,10 +16,10 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <h2>Twiggy Genie</h2>
 <p>Set your profile before searching or ordering.</p>
 <label>City <input id="profileCity" value="Delhi"></label>
+<label>Address <input id="profileAddress" placeholder="Delivery address"></label>
 <label>Diet <select id="profileDiet">
-<option value="any">Any</option><option value="veg">Vegetarian</option>
-<option value="nonveg">Non-vegetarian</option><option value="eggetarian">Eggetarian</option>
-<option value="jain">Jain</option><option value="vegan">Vegan</option>
+<option value="veg">Vegetarian</option><option value="jain">Jain</option>
+<option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option>
 </select></label>
 <label>Allergens (comma-separated) <input id="profileAllergens" placeholder="peanut, dairy"></label>
 <label>Budget (₹) <input id="profileBudget" type="number" min="0" value="500"></label>
@@ -28,6 +28,7 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <h3>Find Dishes</h3>
 <input id="msg" placeholder="What would you like to eat?">
 <button onclick="send()">Search</button>
+<button onclick="startVoice()">Voice input</button>
 
 <div id="chat"></div>
 <button onclick="showMenu(null, 'All Dishes')">View All Dishes</button>
@@ -65,6 +66,17 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 let userId = localStorage.getItem('twiggy_user_id');
 let accessToken = localStorage.getItem('twiggy_access_token');
 
+function startVoice(){
+ const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(!SpeechRecognition){alert('Voice input is not supported in this browser.');return;}
+ const recognition=new SpeechRecognition();
+ recognition.lang='en-IN';
+ recognition.interimResults=false;
+ recognition.onresult=event=>{document.getElementById('msg').value=event.results[0][0].transcript;send();};
+ recognition.onerror=()=>alert('Voice input could not be started.');
+ recognition.start();
+}
+
 async function initUser(){
  try{
   const profile={
@@ -79,9 +91,14 @@ async function initUser(){
   });
   const data=await response.json();
   if(!response.ok)throw new Error(JSON.stringify(data));
-  userId=data.user_id; accessToken=data.access_token;
-  localStorage.setItem('twiggy_user_id',userId);
+  accessToken=data.token;
   localStorage.setItem('twiggy_access_token',accessToken);
+  const meResponse=await fetch('/api/me',{headers:{'Authorization':'Bearer '+accessToken}});
+  const me=await meResponse.json();
+  if(!meResponse.ok)throw new Error(JSON.stringify(me));
+  userId=me.id;
+  localStorage.setItem('twiggy_user_id',userId);
+  profile.address=document.getElementById('profileAddress').value.trim();
   localStorage.setItem('twiggy_profile',JSON.stringify(profile));
   loadCart();
  }catch(e){
@@ -122,14 +139,30 @@ async function send(){
  chat.textContent='Searching...';
  try{
   const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
-  const response=await fetch('/api/chat',{
+  const response=await fetch('/api/chat/stream',{
    method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({message,city:profile.city||'Delhi',profile})
   });
-  const data=await response.json();
-  if(!response.ok)throw new Error(data.detail||'Search failed');
+  if(!response.ok)throw new Error('Search failed');
   chat.replaceChildren();
-  const reply=document.createElement('p'); reply.textContent=data.reply||'Here are the matching dishes.'; chat.appendChild(reply);
+  const trace=document.createElement('small'); trace.textContent='Tool trace: '; chat.appendChild(trace);
+  const reply=document.createElement('p'); chat.appendChild(reply);
+  let data={};
+  const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer='';
+  while(true){
+   const part=await reader.read(); if(part.done)break;
+   buffer+=decoder.decode(part.value,{stream:true});
+   const chunks=buffer.split('\\n\\n'); buffer=chunks.pop()||'';
+   for(const chunk of chunks){
+    const event=(chunk.match(/^event: (.+)$/m)||[])[1];
+    const raw=(chunk.match(/^data: (.+)$/m)||[])[1];
+    if(!raw)continue;
+    const item=JSON.parse(raw);
+    if(event==='tool')trace.textContent+=' '+item.name+' ✓;';
+    if(event==='token')reply.textContent+=item.text;
+    if(event==='result')data=item;
+   }
+  }
   window.lastSearchResults=data.results||[];
   (window.lastSearchResults).forEach(d=>{
    const card=document.createElement('div'); card.className='dish';
@@ -223,30 +256,22 @@ async function trackOrder(){
  const id=document.getElementById('trackId').value.trim();
  const box=document.getElementById('trackingResult');
  if(!id){box.textContent='Enter an Order ID.';return;}
-
+ box.textContent='Connecting to live order updates...';
  try{
-  const response=await fetch('/orders/track/'+encodeURIComponent(id),{headers:{'Authorization':'Bearer '+accessToken}});
-  const data=await response.json();
-  if(!response.ok)throw new Error(JSON.stringify(data));
-
-  box.textContent='Order ID: '+(data.id||id)+' | Status: '+data.status;
-
-  if(data.status==='PLACED'||data.status==='ACCEPTED'){
-   const btn=document.createElement('button');
-   btn.textContent='Cancel Order';
-   btn.onclick=()=>cancelOrder(id);
-   box.appendChild(btn);
+  const response=await fetch('/orders/stream/'+encodeURIComponent(id),{headers:{'Authorization':'Bearer '+accessToken}});
+  if(!response.ok)throw new Error(await response.text());
+  const reader=response.body.getReader(); const decoder=new TextDecoder(); let buffer='';
+  while(true){
+   const part=await reader.read(); if(part.done)break;
+   buffer+=decoder.decode(part.value,{stream:true});
+   const chunks=buffer.split('\\n\\n'); buffer=chunks.pop()||'';
+   for(const chunk of chunks){
+    const raw=(chunk.match(/^data: (.+)$/m)||[])[1]; if(!raw)continue;
+    const item=JSON.parse(raw);
+    box.textContent='Order ID: '+id+' | Live status: '+(item.status||item.message);
+   }
   }
-  if(!['DELIVERED','CANCELLED'].includes(data.status)){
-   const note=document.createElement('p');
-   note.textContent='Refreshing order status in 10 seconds...';
-   box.appendChild(note);
-   window.clearTimeout(window.twiggyTrackTimer);
-   window.twiggyTrackTimer=window.setTimeout(trackOrder,10000);
-  }
- }catch(e){
-  box.textContent='Tracking failed: '+e.message;
- }
+ }catch(e){box.textContent='Tracking failed: '+e.message;}
 }
 
 async function cancelOrder(id){
