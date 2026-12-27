@@ -1030,7 +1030,7 @@ async def genie_chat(payload: dict):
         return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
                 "results": results[:20], "needs_confirmation_before_order": True,
                 "requires_high_value_confirmation": high_value,
-                "mcp_tool_calls": mcp_tool_calls}
+                "mcp_tool_calls": mcp_tool_calls, "tool_trace": tool_trace}
 
 from fastapi.responses import FileResponse
 
