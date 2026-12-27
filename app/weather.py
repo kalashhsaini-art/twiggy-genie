@@ -14,41 +14,43 @@ def suggestions_for_weather(temperature_c: float, weather_code: int) -> list[str
 
 
 async def get_weather_suggestion(city: str) -> dict | None:
-    """Resolve a city and fetch current weather; fail closed to caller fallback."""
+    """Fetch current weather directly for supported cities, avoiding a slow geocoding round-trip."""
     city = str(city or "").strip()
     if not city:
         return None
 
-    timeout = httpx.Timeout(4.0, connect=2.0)
+    locations = {
+        "Bengaluru": (12.9716, 77.5946),
+        "Chennai": (13.0827, 80.2707),
+        "Delhi": (28.6139, 77.2090),
+        "Hyderabad": (17.3850, 78.4867),
+        "Mumbai": (19.0760, 72.8777),
+        "Pune": (18.5204, 73.8567),
+    }
+    match = next((name for name in locations if name.lower() == city.lower()), None)
+    if not match:
+        return None
+    latitude, longitude = locations[match]
+    timeout = httpx.Timeout(3.5, connect=1.5)
     try:
         async with httpx.AsyncClient(timeout=timeout) as client:
-            geo = await client.get(
-                "https://geocoding-api.open-meteo.com/v1/search",
-                params={"name": city, "count": 1, "language": "en", "format": "json"},
-            )
-            geo.raise_for_status()
-            places = (geo.json() or {}).get("results") or []
-            if not places:
-                return None
-            place = places[0]
-            forecast = await client.get(
+            response = await client.get(
                 "https://api.open-meteo.com/v1/forecast",
                 params={
-                    "latitude": place["latitude"],
-                    "longitude": place["longitude"],
+                    "latitude": latitude,
+                    "longitude": longitude,
                     "current": "temperature_2m,weather_code",
                     "timezone": "auto",
                 },
             )
-            forecast.raise_for_status()
-            current = (forecast.json() or {}).get("current") or {}
+            response.raise_for_status()
+            current = (response.json() or {}).get("current") or {}
             temperature = current.get("temperature_2m")
             code = current.get("weather_code")
             if temperature is None or code is None:
                 return None
             return {
-                "city": place.get("name", city),
-                "country": place.get("country"),
+                "city": match,
                 "temperature_c": float(temperature),
                 "weather_code": int(code),
                 "suggestions": suggestions_for_weather(float(temperature), int(code)),
