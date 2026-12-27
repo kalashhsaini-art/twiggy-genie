@@ -460,6 +460,13 @@ async def genie_chat_stream(payload: dict):
 
     async def events():
         result = await genie_chat(payload)
+        if str(payload.get("language", "en")).lower() == "hinglish":
+            if result.get("needs_clarification"):
+                result["reply"] = "Aap kis dish ya cuisine ko prefer karenge? Thoda aur bata dijiye."
+            elif result.get("results"):
+                result["reply"] = str(len(result["results"])) + " matching dishes mil gayi hain. Cart review karke checkout se pehle confirm karna hoga."
+            else:
+                result["reply"] = "Aapke preferences aur restrictions ke hisaab se dish nahi mili. Kya budget, dish ya city change karein?"
         calls = int(result.get("mcp_tool_calls", 0))
         if calls:
             yield "event: tool\ndata: " + json.dumps({"name": "search_restaurants", "status": "complete"}) + "\n\n"
