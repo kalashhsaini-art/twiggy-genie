@@ -14,7 +14,9 @@ Twiggy Genie is an AI-powered food-ordering assistant for discovering restaurant
 - Bearer-token protection for cart and order endpoints.
 - Order tracking simulator and cancellation.
 - Delivery ETA estimate using dish preparation time and Haversine distance; the browser requests location permission before sharing coordinates and clearly reports when travel time cannot be calculated.
+- Time-of-day meal suggestions and optional weather-aware suggestions in the browser UI using Open-Meteo.
 - Authenticated Genie chat uses the signed-in user's saved dietary profile and most-ordered dish as preference memory.
+- Hinglish mode normalizes common food-order phrases and uses Hindi speech recognition/speech output where the browser supports it; it is a bounded bilingual aid, not full Hindi natural-language understanding.
 - FastMCP tools for restaurant search, menus, cart, order preview, placement, tracking, and cancellation.
 - Browser UI at `/ui` and interactive API documentation at `/docs`.
 
@@ -115,7 +117,7 @@ External validation still required: public hosting and incognito verification, c
 
 AI usage log: ChatGPT assisted with code review, implementation, debugging, tests, and documentation. No hosted LLM API is invoked by the deterministic Genie or evaluation path.
 
-Additional UI features: shareable group-order links (friends can add dishes; the owner merges the group into their cart), time-of-day meal suggestions at /api/suggestions, optional browser speech input and speech output, and live SSE order tracking. Browser speech support varies by browser.
+Additional UI features: shareable group-order links (friends can add dishes; the owner merges the group into their cart), time-of-day meal suggestions at /api/suggestions, weather-aware suggestions at /api/weather-suggestions, optional browser speech input and speech output, Hinglish phrase normalization, and live SSE order tracking. Browser speech support varies by browser.
 
 
 ## Docker deployment
