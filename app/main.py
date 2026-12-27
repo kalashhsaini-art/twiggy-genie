@@ -958,7 +958,8 @@ async def genie_chat(payload: dict):
     with capture_tool_trace() as tool_trace:
         search_query = terms[0] if terms else ""
         restaurants = await run_tool(
-            "search_restaurants", {"city": city, "query": search_query}
+            "search_restaurants", {"city": city, "query": search_query},
+            token=payload.get("mcp_token")
         )
         if not isinstance(restaurants, list):
             return {"reply": "Restaurant search is temporarily unavailable.",
@@ -968,7 +969,10 @@ async def genie_chat(payload: dict):
         for restaurant in restaurants[:40]:
             if str(restaurant.get("is_open")).lower() not in ("1", "true", "yes", "open"):
                 continue
-            menu = await run_tool("get_menu", {"restaurant_id": restaurant["id"]})
+            menu = await run_tool(
+                "get_menu", {"restaurant_id": restaurant["id"]},
+                token=payload.get("mcp_token")
+            )
             mcp_tool_calls += 1
             if not isinstance(menu, list):
                 continue
