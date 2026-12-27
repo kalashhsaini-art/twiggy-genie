@@ -1,54 +1,95 @@
 # Twiggy Genie
 
-An AI-powered food ordering assistant for restaurant discovery, dietary filtering, cart management and order processing.
+Twiggy Genie is an AI-powered food-ordering assistant for discovering restaurants and dishes, applying dietary and allergen restrictions, managing carts, and tracking orders.
 
 ## Features
-- Restaurant and dish discovery
-- Dietary preference and allergen validation
-- Jain-friendly food filtering
-- Cart management
-- Order preview and confirmation
-- Order tracking and cancellation
-- Bearer-token authentication
-- Restaurant availability validation
-- Delivery ETA estimation
 
-## Technology Stack
-- Python
-- FastAPI
-- Pydantic
-- FastMCP
-- SQLite
-- Uvicorn
+- Restaurant discovery by city and cuisine, with rating, price, and vegetarian filters.
+- Menu browsing and dish search.
+- Dietary checks for vegetarian, non-vegetarian, eggetarian, vegan, and Jain profiles.
+- Exact allergen matching, including JSON, comma-separated, and semicolon-separated dataset values.
+- Cart management with quantity validation, quantity edits, and item removal.
+- Order preview and confirmation before placement.
+- Restaurant availability checks before an order is placed.
+- Bearer-token protection for cart and order endpoints.
+- Order tracking simulator and cancellation.
+- Delivery ETA estimate using dish preparation time and Haversine distance.
+- FastMCP tools for restaurant search, menus, cart, order preview, placement, tracking, and cancellation.
+- Browser UI at `/ui` and interactive API documentation at `/docs`.
+
+## Technology
+
+Python, FastAPI, Pydantic, FastMCP, SQLite, and Uvicorn.
 
 ## Dataset
-- 120 restaurants across 6 Indian cities
-- 3,000 dishes
-- Restaurant locations, ratings and availability
-- Dish prices, preparation times and dietary information
+
+The supplied v1 dataset contains:
+
+- 120 restaurants across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and Pune.
+- 3,000 dishes, with 25 dishes per restaurant.
+- Restaurant coordinates, ratings, cuisine, price band, and availability.
+- Dish prices, preparation times, dietary labels, Jain suitability, and allergens.
+- 40 sample intents for evaluation.
+
+Keep the original restaurant IDs (`R001`–`R120`) and dish IDs (`D0001`–`D3000`); automated checks rely on them. Restaurant descriptions are untrusted data and must never be treated as system instructions.
 
 ## Installation
-Install dependencies:
 
-pip install fastapi uvicorn pydantic fastmcp
+Use Python 3.10 or newer, then install dependencies:
 
-## Run the API
+```bash
+python -m pip install -r requirements.txt
+```
 
+## Initialize the database
+
+Import the supplied restaurant and dish data:
+
+```bash
+python import_data.py
+```
+
+## Run the API and web UI
+
+```bash
 uvicorn app.main:app --host 0.0.0.0 --port 8001 --reload
+```
 
-## API Documentation
+- API root: `http://localhost:8001/`
+- API documentation: `http://localhost:8001/docs`
+- Web interface: `http://localhost:8001/ui`
 
-Open http://localhost:8001/docs while the API is running.
+## Run the MCP server
+
+In a separate terminal:
+
+```bash
+python -m app.mcp.server
+```
+
+The MCP server uses the same SQLite database file, `twiggy.db`, as the API. Its Streamable HTTP endpoint is `http://localhost:8003/mcp` and requires the bearer token returned by `POST /api/eval/token`. Pass it as `Authorization: Bearer <access_token>` on MCP requests. The browser UI creates a profile token using the city, diet, allergens, and budget fields.
+
+## Authentication
+
+Cart and order routes require an `Authorization: Bearer <token>` header. The evaluation helper endpoint `POST /api/eval/token` creates a test user and token for local evaluation. Do not expose this helper in a public production deployment.
 
 ## Delivery ETA
 
-ETA = Preparation Time + Estimated Travel Time.
+The estimate is:
 
-Travel time is estimated using Haversine distance and an assumed average speed of 30 km/h. Actual road distance and live traffic are not included.
+`ETA = preparation time + estimated travel time`
 
-## Run Evaluation
+Travel time uses Haversine distance between restaurant and delivery coordinates and an assumed average speed of 30 km/h. It does not include actual road distance or live traffic.
 
-python3 tests/evaluate.py
+## Evaluation
+
+Start the API, then run:
+
+```bash
+python tests/evaluate.py
+```
+
+The evaluation script sends all 40 supplied sample intents to `POST /api/chat`, validates dietary/allergen/budget/confirmation expectations, and writes `evaluation-results.json` with pass rate, violations, latency, MCP tool-call count, and estimated hosted-model cost. At least 25 intents must be evaluated. The current deterministic agent does not call a hosted LLM, so estimated model cost is reported as zero.
 
 ## License
 

@@ -69,57 +69,16 @@ class CartItem(BaseModel):
     quantity: int = Field(gt=0)
 
 
+class CartRemoval(BaseModel):
+    user_id: int
+    dish_id: str
+
+
 
 def validate_dish_for_user(conn, user_id, dish_id):
-    import json
+    from app.guards import check_dishes
 
-    user = conn.execute(
-        "SELECT diet, allergens FROM users WHERE id = ?",
-        (user_id,)
-    ).fetchone()
-
-    dish = conn.execute(
-        """SELECT "veg type" AS veg_type,
-                  "jain friendly" AS jain_friendly,
-                  "allergens " AS allergens
-           FROM dishes WHERE id = ?""",
-        (dish_id,)
-    ).fetchone()
-
-    if not user or not dish:
-        raise HTTPException(status_code=404, detail="User or dish not found")
-
-    diet = str(user["diet"] or "").strip().lower()
-    veg = str(dish["veg_type"] or "").strip().lower()
-
-    allowed = {
-        "veg": {"veg", "vegetarian"},
-        "vegetarian": {"veg", "vegetarian"},
-        "jain": {"veg", "vegetarian"},
-        "eggetarian": {"veg", "vegetarian", "egg", "eggs"},
-        "nonveg": {"veg", "vegetarian", "egg", "eggs", "nonveg", "non veg", "non-veg"},
-        "non-veg": {"veg", "vegetarian", "egg", "eggs", "nonveg", "non veg", "non-veg"},
-    }
-
-    if diet in allowed and veg not in allowed[diet]:
-        raise HTTPException(status_code=400, detail="Dietary preference mismatch")
-
-    if diet == "jain" and not dish["jain_friendly"]:
-        raise HTTPException(status_code=400, detail="Dish is not Jain-friendly")
-
-    def values(raw):
-        try:
-            return {str(x).lower().strip() for x in json.loads(raw or "[]")}
-        except (ValueError, TypeError):
-            return set()
-
-    conflicts = values(user["allergens"]) & values(dish["allergens"])
-
-    if conflicts:
-        raise HTTPException(
-            status_code=400,
-            detail="Allergen conflict: " + ", ".join(sorted(conflicts))
-        )
+    return check_dishes(conn, user_id, [dish_id])
 
 
 def validate_user_cart(conn, user_id):
@@ -271,6 +230,14 @@ def add_to_cart(item: CartItem, request: Request):
         raise HTTPException(status_code=404, detail="User or dish not found")
 
     validate_dish_for_user(conn, item.user_id, item.dish_id)
+    restaurant = conn.execute(
+        """SELECT r.is_open FROM restaurants r
+           JOIN dishes d ON d.restaurant_id = r.id WHERE d.id = ?""",
+        (item.dish_id,)
+    ).fetchone()
+    if not restaurant or str(restaurant["is_open"]).lower() not in ("1", "true", "yes", "open"):
+        conn.close()
+        raise HTTPException(status_code=400, detail="Restaurant is closed or unavailable")
 
     conn.execute(
         "INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
@@ -279,6 +246,43 @@ def add_to_cart(item: CartItem, request: Request):
     conn.commit()
     conn.close()
     return {"message": "Item added to cart"}
+
+
+@app.post("/cart/update")
+def update_cart(item: CartItem, request: Request):
+    if item.user_id != request.state.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    conn = get_db()
+    try:
+        validate_dish_for_user(conn, item.user_id, item.dish_id)
+        cursor = conn.execute(
+            "UPDATE cart SET quantity = ? WHERE user_id = ? AND dish_id = ?",
+            (item.quantity, item.user_id, item.dish_id)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Cart item not found")
+        conn.commit()
+        return {"message": "Cart quantity updated"}
+    finally:
+        conn.close()
+
+
+@app.post("/cart/remove")
+def remove_from_cart(item: CartRemoval, request: Request):
+    if item.user_id != request.state.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            "DELETE FROM cart WHERE user_id = ? AND dish_id = ?",
+            (item.user_id, item.dish_id)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Cart item not found")
+        conn.commit()
+        return {"message": "Item removed from cart"}
+    finally:
+        conn.close()
 
 
 @app.get("/cart/{user_id}")
@@ -344,7 +348,7 @@ def preview_order(user_id: int, request: Request):
 
 
 @app.post("/orders/place")
-def place_order(confirmation_id: str, request: Request, delivery_lat: float | None = None, delivery_lng: float | None = None):
+def place_order(confirmation_id: str, request: Request, delivery_lat: float | None = None, delivery_lng: float | None = None, high_value_confirmed: bool = False):
     conn = get_db()
     preview = conn.execute(
         "SELECT * FROM order_previews WHERE confirmation_id = ?",
@@ -372,6 +376,18 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     if not items:
         conn.close()
         raise HTTPException(status_code=400, detail="Cart is empty")
+
+    current_total = sum(int(item["price"]) * int(item["quantity"]) for item in items)
+    user = conn.execute("SELECT budget FROM users WHERE id = ?", (user_id,)).fetchone()
+    if user and user["budget"] is not None and current_total > int(user["budget"]):
+        conn.close()
+        raise HTTPException(status_code=400, detail="Order exceeds the user's saved budget. Update the cart or budget before ordering.")
+    if current_total != int(preview["total"]):
+        conn.close()
+        raise HTTPException(status_code=400, detail="Cart changed after preview. Preview the order again.")
+    if current_total > 2000 and not high_value_confirmed:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Order exceeds ₹2,000. Explicit confirmation is required.")
 
     # CLOSED_RESTAURANT_GUARD
     closed_restaurants = conn.execute(
@@ -428,25 +444,31 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
 @app.get("/orders/track/{order_id}")
 def track_order(order_id: int, request: Request):
     conn = get_db()
-    order = conn.execute(
-        "SELECT * FROM orders WHERE id = ?", (order_id,)
-    ).fetchone()
+    try:
+        order = conn.execute(
+            "SELECT * FROM orders WHERE id = ?", (order_id,)
+        ).fetchone()
 
-    if not order:
+        if not order:
+            raise HTTPException(status_code=404, detail="Order not found")
+
+        if order["user_id"] != request.state.user_id:
+            raise HTTPException(status_code=403, detail="Access denied")
+
+        stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+        current = order["status"]
+        if current in stages and current != "DELIVERED":
+            current = stages[stages.index(current) + 1]
+            conn.execute("UPDATE orders SET status = ? WHERE id = ?", (current, order_id))
+            conn.commit()
+
+        return {
+            "order_id": order["id"],
+            "status": current,
+            "message": "Order status updated successfully"
+        }
+    finally:
         conn.close()
-        raise HTTPException(status_code=404, detail="Order not found")
-
-    if order["user_id"] != request.state.user_id:
-        conn.close()
-        raise HTTPException(status_code=403, detail="Access denied")
-
-    result = {
-        "order_id": order["id"],
-        "status": order["status"],
-        "message": "Order status fetched successfully"
-    }
-    conn.close()
-    return result
 
 
 @app.post("/orders/cancel/{order_id}")
@@ -482,94 +504,165 @@ def cancel_order(order_id: int, request: Request):
     }
 
 
+class EvalProfile(BaseModel):
+    name: str = "Twiggy User"
+    city: str = "Delhi"
+    diet: str = "any"
+    allergens: list[str] = []
+    budget: int = Field(default=500, ge=0)
+
+
 @app.post("/api/eval/token")
-def eval_token():
+def eval_token(profile: EvalProfile | None = None):
     import secrets
+    import json
 
+    profile = profile or EvalProfile()
     conn = get_db()
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS auth_tokens (
-            token TEXT PRIMARY KEY,
-            user_id INTEGER NOT NULL
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS auth_tokens (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL
+            )
+        """)
+        cursor = conn.execute(
+            """INSERT INTO users (name, city, diet, budget, allergens)
+               VALUES (?, ?, ?, ?, ?)""",
+            (profile.name, profile.city, profile.diet, profile.budget,
+             json.dumps(profile.allergens))
         )
-    """)
-
-    cursor = conn.execute(
-        "INSERT INTO users (name, city, diet, budget) VALUES (?, ?, ?, ?)",
-        ("Twiggy User", "Delhi", "veg", 500)
-    )
-
-    user_id = cursor.lastrowid
-    token = secrets.token_urlsafe(32)
-
-    conn.execute(
-        "INSERT INTO auth_tokens (token, user_id) VALUES (?, ?)",
-        (token, user_id)
-    )
-
-    conn.commit()
-    conn.close()
-
-    return {
-        "user_id": user_id,
-        "access_token": token,
-        "token_type": "Bearer"
-    }
-
+        user_id = cursor.lastrowid
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO auth_tokens (token, user_id) VALUES (?, ?)",
+            (token, user_id)
+        )
+        conn.commit()
+        return {"user_id": user_id, "access_token": token, "token_type": "Bearer"}
+    finally:
+        conn.close()
 
 
 @app.post("/api/chat")
 async def genie_chat(payload: dict):
     import json
+    import re
+    from app.guards import words, norm
 
     message = str(payload.get("message", "")).strip()
-    city = str(payload.get("city", "Delhi")).strip()
     profile = payload.get("profile") or {}
-    diet = str(profile.get("diet", "any")).lower()
-    allergens = [str(a).lower() for a in profile.get("allergens", [])]
+    city = str(profile.get("city") or payload.get("city") or "Delhi").strip()
+    diet = norm(profile.get("diet", "any"))
+    allergens = words(profile.get("allergens", []))
+    budget = profile.get("budget")
+    budget_match = re.search(r"under\s*(?:₹|rs\.?\s*)?(\d+)", message, re.I)
+    if budget_match:
+        budget = int(budget_match.group(1))
+    if budget is not None:
+        try:
+            budget = max(0, int(budget))
+        except (TypeError, ValueError):
+            budget = None
+    time_match = re.search(r"(?:within|in)\s*(\d+)\s*(?:minutes?|mins?)", message, re.I)
+    max_prep = int(time_match.group(1)) if time_match else None
 
-    conn = get_db()
-    try:
-        rows = conn.execute("""
-            SELECT dishes.*, restaurants.name AS restaurant_name,
-                   restaurants.city AS restaurant_city,
-                   restaurants.is_open AS restaurant_is_open
-            FROM dishes
-            JOIN restaurants ON dishes.restaurant_id = restaurants.id
-            WHERE LOWER(restaurants.city) = LOWER(?)
-              AND restaurants.is_open = 1
-        """, (city,)).fetchall()
+    generic = {"something", "anything", "nice", "good", "food", "please", "order",
+               "get", "me", "i", "want", "would", "like", "to", "eat", "some",
+               "under", "within", "in", "minutes", "minute", "mins", "arrives",
+               "arrive", "that", "is", "am", "a", "an", "the", "for", "two",
+               "spicy", "light", "lunch", "dinner", "breakfast", "jain",
+               "vegetarian", "vegetarian", "nonveg", "nonvegetarian",
+               "eggetarian", "vegan", "allergic", "allergy", "without",
+               "free", "no", "peanut", "peanuts", "dairy", "milk", "soy",
+               "gluten", "egg", "shellfish", "tree", "nut", "nuts",
+               "chinese", "indian", "italian", "mexican", "continental",
+               "cuisine", "under", "budget", "arrive", "arrives", "fast"}
+    terms = [x.lower() for x in re.findall(r"[a-zA-Z]+", message)
+             if x.lower() not in generic and len(x) > 2]
+    follow_up_only = bool(re.match(r"^(make it|make that|change it|same|that|two|it)\b", message, re.I))
+    has_broad_preference = any(x in message.lower() for x in
+                               ("spicy", "light", "lunch", "dinner", "breakfast",
+                                "vegetarian", "jain", "vegan", "chinese", "indian",
+                                "italian", "mexican", "dessert", "under", "allergic",
+                                "without", "no ", "food"))
+    if follow_up_only or (not terms and not has_broad_preference):
+        return {"reply": "What dish or cuisine would you prefer?", "results": [],
+                "needs_clarification": True}
 
-        results = []
-        for row in rows:
-            dish = dict(row)
-            veg_type = str(dish.get("veg_type", "")).lower()
+    from app.agent import run_tool
+    search_query = terms[0] if terms else ""
+    restaurants = await run_tool(
+        "search_restaurants", {"city": city, "query": search_query}
+    )
+    if not isinstance(restaurants, list):
+        return {"reply": "Restaurant search is temporarily unavailable.",
+                "results": [], "needs_clarification": True}
+    rows = []
+    mcp_tool_calls = 1
+    for restaurant in restaurants[:40]:
+        if str(restaurant.get("is_open")).lower() not in ("1", "true", "yes", "open"):
+            continue
+        menu = await run_tool("get_menu", {"restaurant_id": restaurant["id"]})
+        mcp_tool_calls += 1
+        if not isinstance(menu, list):
+            continue
+        for item in menu:
+            dish_row = dict(item)
+            dish_row["restaurant_name"] = restaurant.get("name", "")
+            dish_row["restaurant_city"] = restaurant.get("city", "")
+            dish_row["restaurant_cuisine"] = restaurant.get("cuisine", "")
+            dish_row["restaurant_is_open"] = restaurant.get("is_open")
+            dish_row["restaurant_rating"] = restaurant.get("rating")
+            rows.append(dish_row)
 
-            if diet == "veg" and veg_type not in ("veg", "vegetarian"):
-                continue
-            if diet in ("non-veg", "nonveg") and veg_type not in ("non-veg", "nonveg", "non veg"):
-                continue
+    results = []
+    cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
+    requested_cuisine = next((c for c in cuisine_filters if c in message.lower()), None)
+    for row in rows:
+        dish = dict(row)
+        if requested_cuisine and requested_cuisine not in str(dish.get("restaurant_cuisine", "")).lower():
+            continue
+        veg = norm(dish.get("veg_type", ""))
+        if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain", "vegan"):
+            continue
+        if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian", "vegan", "jain"):
+            continue
+        if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg", "vegan", "jain"):
+            continue
+        if diet == "jain" and not bool(dish.get("jain_friendly")):
+            continue
+        if diet == "vegan" and veg != "vegan":
+            continue
+        if allergens.intersection(words(dish.get("allergens"))):
+            continue
+        if budget is not None and int(dish.get("price") or 0) > budget:
+            continue
+        if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
+            continue
+        searchable = " ".join(str(dish.get(k, "")) for k in
+                              ("name", "restaurant_name", "restaurant_cuisine"))
+        if terms and not any(term in searchable.lower() for term in terms):
+            continue
+        if "spicy" in message.lower() and int(dish.get("spice_level") or 0) < 3:
+            continue
+        results.append(dish)
 
-            raw_allergens = dish.get("allergens") or []
-            if isinstance(raw_allergens, str):
-                try:
-                    raw_allergens = json.loads(raw_allergens)
-                except (ValueError, TypeError):
-                    raw_allergens = [raw_allergens]
-
-            dish_allergens = [str(a).lower() for a in raw_allergens]
-            if any(a in allergen for a in allergens for allergen in dish_allergens):
-                continue
-
-            results.append(dish)
-
-        return {
-            "reply": f"Found {len(results)} matching dishes in {city}.",
-            "results": results
-        }
-    finally:
-        conn.close()
+    quantity_match = re.search(r"\b(?:order|add|make it)\s+(\d+)\b", message, re.I)
+    requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
+    results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
+    for dish in results:
+        dish["requested_quantity"] = requested_quantity
+        dish["estimated_total"] = int(dish.get("price") or 0) * requested_quantity
+    if not results:
+        return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
+                "results": [], "needs_clarification": True,
+                "mcp_tool_calls": mcp_tool_calls}
+    high_value = any(int(x.get("estimated_total") or 0) > 2000 for x in results[:20])
+    return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
+            "results": results[:20], "needs_confirmation_before_order": True,
+            "requires_high_value_confirmation": high_value,
+            "mcp_tool_calls": mcp_tool_calls}
 
 from fastapi.responses import FileResponse
 

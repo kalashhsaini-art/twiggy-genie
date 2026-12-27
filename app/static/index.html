@@ -14,8 +14,18 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <body>
 <main>
 <h2>Twiggy Genie</h2>
+<p>Set your profile before searching or ordering.</p>
+<label>City <input id="profileCity" value="Delhi"></label>
+<label>Diet <select id="profileDiet">
+<option value="any">Any</option><option value="veg">Vegetarian</option>
+<option value="nonveg">Non-vegetarian</option><option value="eggetarian">Eggetarian</option>
+<option value="jain">Jain</option><option value="vegan">Vegan</option>
+</select></label>
+<label>Allergens (comma-separated) <input id="profileAllergens" placeholder="peanut, dairy"></label>
+<label>Budget (₹) <input id="profileBudget" type="number" min="0" value="500"></label>
+<button onclick="initUser()">Save Profile</button>
 
-<h3>Find Restaurants</h3>
+<h3>Find Dishes</h3>
 <input id="msg" placeholder="What would you like to eat?">
 <button onclick="send()">Search</button>
 
@@ -56,15 +66,23 @@ let userId = localStorage.getItem('twiggy_user_id');
 let accessToken = localStorage.getItem('twiggy_access_token');
 
 async function initUser(){
-
  try{
-  const response=await fetch('/api/eval/token',{method:'POST'});
+  const profile={
+   city:document.getElementById('profileCity').value.trim()||'Delhi',
+   diet:document.getElementById('profileDiet').value,
+   allergens:document.getElementById('profileAllergens').value.split(',').map(x=>x.trim()).filter(Boolean),
+   budget:Number(document.getElementById('profileBudget').value||500)
+  };
+  const response=await fetch('/api/eval/token',{
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify(profile)
+  });
   const data=await response.json();
   if(!response.ok)throw new Error(JSON.stringify(data));
-  userId=data.user_id;
-  accessToken=data.access_token;
+  userId=data.user_id; accessToken=data.access_token;
   localStorage.setItem('twiggy_user_id',userId);
   localStorage.setItem('twiggy_access_token',accessToken);
+  localStorage.setItem('twiggy_profile',JSON.stringify(profile));
   loadCart();
  }catch(e){
   document.getElementById('cartItems').textContent='Authentication failed: '+e.message;
@@ -76,41 +94,26 @@ async function send(){
  const chat=document.getElementById('chat');
  const message=input.value.trim();
  if(!message)return;
-
- input.value='';
- chat.textContent='Searching...';
-
+ input.value=''; chat.textContent='Searching...';
  try{
+  const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
   const response=await fetch('/api/chat',{
-   method:'POST',
-   headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message,city:'Delhi'})
+   method:'POST',headers:{'Content-Type':'application/json'},
+   body:JSON.stringify({message,city:profile.city||'Delhi',profile})
   });
-
   const data=await response.json();
-  chat.innerHTML='';
-
-  if(Array.isArray(data.reply)){
-   data.reply.forEach(r=>{
-    const card=document.createElement('div');
-    card.className='restaurant';
-
-    const info=document.createElement('p');
-    info.textContent=r.name+' | '+r.cuisine+' | Rating: '+r.rating;
-
-    const btn=document.createElement('button');
-    btn.textContent='View Menu';
-    btn.onclick=()=>showMenu(r.id,r.name);
-
-    card.append(info,btn);
-    chat.appendChild(card);
-   });
-  }else{
-   chat.textContent=JSON.stringify(data.reply);
-  }
- }catch(e){
-  chat.textContent='Search failed. Check server.';
- }
+  if(!response.ok)throw new Error(data.detail||'Search failed');
+  chat.replaceChildren();
+  const reply=document.createElement('p'); reply.textContent=data.reply||'Here are the matching dishes.'; chat.appendChild(reply);
+  (data.results||[]).forEach(d=>{
+   const card=document.createElement('div'); card.className='dish';
+   const info=document.createElement('p');
+   info.textContent=d.name+' | '+d.restaurant_name+' | ₹'+d.price+' | '+d.prep_minutes+' min';
+   const add=document.createElement('button'); add.textContent='Add to Cart';
+   add.onclick=()=>addToCart(d.id,1);
+   card.append(info,add); chat.appendChild(card);
+  });
+ }catch(e){chat.textContent='Search failed: '+e.message;}
 }
 
 
@@ -244,9 +247,10 @@ async function previewOrder(){
 
   if(!response.ok)throw new Error(data.detail||'Preview failed');
 
-  if(Number(data.total) > 2000){
-const highValueConfirm = confirm('Your order exceeds ₹2,000. Do you want to continue?');
-if(!highValueConfirm){
+  let highValueConfirmed=false;
+if(Number(data.total) > 2000){
+highValueConfirmed = confirm('Your order exceeds ₹2,000. Do you want to continue?');
+if(!highValueConfirmed){
 box.textContent='Order not placed.';
 return;
 }
@@ -261,7 +265,7 @@ const confirmation=confirm(
    return;
   }
 
-  const placeResponse=await fetch('/orders/place?confirmation_id='+encodeURIComponent(data.confirmation_id),{
+  const placeResponse=await fetch('/orders/place?confirmation_id='+encodeURIComponent(data.confirmation_id)+'&high_value_confirmed='+highValueConfirmed,{
    method: 'POST', headers: {'Authorization': 'Bearer ' + accessToken},});
 
   const placed=await placeResponse.json();
@@ -273,6 +277,32 @@ const confirmation=confirm(
  }catch(e){
   box.textContent='Order failed: '+e.message;
  }
+}
+
+async function updateCartItem(dishId, quantity) {
+ try {
+  const response=await fetch('/cart/update',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
+   body:JSON.stringify({user_id:Number(userId),dish_id:String(dishId),quantity:Number(quantity)})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Update failed');
+  loadCart();
+ } catch(e) { alert('Could not update cart: '+e.message); }
+}
+
+async function removeCartItem(dishId) {
+ try {
+  const response=await fetch('/cart/remove',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
+   body:JSON.stringify({user_id:Number(userId),dish_id:String(dishId)})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Remove failed');
+  loadCart();
+ } catch(e) { alert('Could not remove item: '+e.message); }
 }
 
 async function loadCart() {
@@ -296,10 +326,21 @@ async function loadCart() {
             itemsBox.textContent = 'Your cart is empty.';
         } else {
             items.forEach(item => {
-                const row = document.createElement('p');
-                row.textContent = (item.name || item.dish_name || item.dish_id || 'Dish')
-                    + ' | Quantity: ' + (item.quantity ?? 1)
+                const row = document.createElement('div');
+                row.className = 'dish';
+                const info = document.createElement('p');
+                info.textContent = (item.name || item.dish_name || item.dish_id || 'Dish')
                     + ' | Subtotal: ₹' + (item.subtotal ?? item.price ?? 'N/A');
+                const qty = document.createElement('input');
+                qty.type = 'number'; qty.min = '1'; qty.value = item.quantity ?? 1;
+                qty.style.width = '65px';
+                const update = document.createElement('button');
+                update.textContent = 'Update quantity';
+                update.onclick = () => updateCartItem(item.dish_id || item.id, qty.value);
+                const remove = document.createElement('button');
+                remove.textContent = 'Remove';
+                remove.onclick = () => removeCartItem(item.dish_id || item.id);
+                row.append(info, qty, update, remove);
                 itemsBox.appendChild(row);
             });
         }
