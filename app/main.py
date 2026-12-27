@@ -1195,6 +1195,11 @@ def genie_ui():
 def twiggy_genie_logo():
     return FileResponse(Path(__file__).resolve().parent / "static" / "twiggy-genie-mascot.webp", media_type="image/webp", headers={"Cache-Control":"no-cache"})
 
+
+@app.get("/static/twiggy-genie-mascot.jpg")
+def twiggy_genie_mascot_jpg():
+    return FileResponse(Path(__file__).resolve().parent / "static" / "twiggy-genie-mascot.jpg", media_type="image/jpeg", headers={"Cache-Control":"no-cache"})
+
 @app.get("/menu")
 def get_menu():
     conn = get_db()
