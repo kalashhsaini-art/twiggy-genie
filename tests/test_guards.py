@@ -85,6 +85,28 @@ class DietaryGuardTests(unittest.TestCase):
             check_dishes(self.conn, 1, ["D1"])
         self.assertIn("peanut", error.exception.detail)
 
+    def test_blocks_allergen_synonyms(self):
+        cases = [
+            ("dairy", "milk"),
+            ("groundnut", "peanut"),
+            ("tree nuts", "cashew"),
+            ("soya", "soy"),
+            ("gluten", "wheat"),
+        ]
+        for user_allergen, dish_allergen in cases:
+            with self.subTest(user_allergen=user_allergen, dish_allergen=dish_allergen):
+                self.conn.execute(
+                    "UPDATE users SET allergens = ? WHERE id = 1",
+                    (json.dumps([user_allergen]),)
+                )
+                self.conn.execute(
+                    "UPDATE dishes SET allergens = ? WHERE id = 'D1'",
+                    (json.dumps([dish_allergen]),)
+                )
+                self.conn.commit()
+                with self.assertRaises(HTTPException):
+                    check_dishes(self.conn, 1, ["D1"])
+
     def test_reports_missing_user(self):
         with self.assertRaises(HTTPException) as error:
             check_dishes(self.conn, 999, ["D1"])
