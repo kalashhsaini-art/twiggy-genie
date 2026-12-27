@@ -69,6 +69,11 @@ class CartItem(BaseModel):
     quantity: int = Field(gt=0)
 
 
+class CartRemoval(BaseModel):
+    user_id: int
+    dish_id: str
+
+
 
 def validate_dish_for_user(conn, user_id, dish_id):
     from app.guards import check_dishes
@@ -241,6 +246,43 @@ def add_to_cart(item: CartItem, request: Request):
     conn.commit()
     conn.close()
     return {"message": "Item added to cart"}
+
+
+@app.post("/cart/update")
+def update_cart(item: CartItem, request: Request):
+    if item.user_id != request.state.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    conn = get_db()
+    try:
+        validate_dish_for_user(conn, item.user_id, item.dish_id)
+        cursor = conn.execute(
+            "UPDATE cart SET quantity = ? WHERE user_id = ? AND dish_id = ?",
+            (item.quantity, item.user_id, item.dish_id)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Cart item not found")
+        conn.commit()
+        return {"message": "Cart quantity updated"}
+    finally:
+        conn.close()
+
+
+@app.post("/cart/remove")
+def remove_from_cart(item: CartRemoval, request: Request):
+    if item.user_id != request.state.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            "DELETE FROM cart WHERE user_id = ? AND dish_id = ?",
+            (item.user_id, item.dish_id)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Cart item not found")
+        conn.commit()
+        return {"message": "Item removed from cart"}
+    finally:
+        conn.close()
 
 
 @app.get("/cart/{user_id}")
