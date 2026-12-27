@@ -1,6 +1,9 @@
 import contextvars
+import json
 import sqlite3
 import uuid
+
+from app.order_snapshot import build_cart_snapshot, snapshot_matches
 
 from fastmcp import FastMCP
 
@@ -198,14 +201,15 @@ def preview_order(user_id: int) -> dict:
         if any(str(x["is_open"]).lower() not in ("1", "true", "yes", "open") for x in items):
             return {"error": "Restaurant is closed. Remove its dishes before ordering."}
         total = sum(int(x["subtotal"]) for x in items)
+        cart_snapshot = build_cart_snapshot(items)
         user = conn.execute("SELECT budget FROM users WHERE id = ?", (uid,)).fetchone()
         if user and user["budget"] is not None and total > int(user["budget"]):
             return {"error": "Order exceeds the user's saved budget."}
         confirmation_id = str(uuid.uuid4())
         conn.execute(
-            """INSERT INTO order_previews (user_id, confirmation_id, total)
-               VALUES (?, ?, ?)""",
-            (uid, confirmation_id, total)
+            """INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot)
+               VALUES (?, ?, ?, ?)""",
+            (uid, confirmation_id, total, cart_snapshot)
         )
         conn.commit()
         return {
@@ -244,7 +248,7 @@ def place_order(confirmation_id: str, high_value_confirmed: bool = False) -> dic
         if any(str(x["is_open"]).lower() not in ("1", "true", "yes", "open") for x in items):
             return {"error": "Restaurant is closed. Remove its dishes before ordering."}
         total = sum(int(x["price"]) * int(x["quantity"]) for x in items)
-        if total != int(preview["total"]):
+        if total != int(preview["total"]) or not snapshot_matches(preview["cart_snapshot"], items):
             return {"error": "Cart changed after preview. Create a new preview."}
         user = conn.execute("SELECT budget FROM users WHERE id = ?", (uid,)).fetchone()
         if user and user["budget"] is not None and total > int(user["budget"]):
