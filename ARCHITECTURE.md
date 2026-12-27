@@ -51,3 +51,41 @@ Group orders use expiring share tokens. Friends can submit menu item IDs as gues
 ## Container deployment
 
 The Docker image starts the FastAPI service and the authenticated FastMCP Streamable HTTP service in the same container. The API listens on port 8001 (or the configured PORT); MCP listens on port 8003. A persistent volume is mounted at /var/lib/twiggy and the legacy relative database path resolves to that volume. The startup script imports the supplied dataset and initializes application tables before starting both services. The /health endpoint is used by container health checks. Public deployments should set TWIGGY_DISABLE_EVAL_TOKEN=1 so the challenge-only token-creation endpoint cannot mint anonymous accounts.
+
+
+## Request and data flow
+
+```mermaid
+flowchart TD
+    Browser[Browser UI] -->|HTTPS / JSON + SSE| API[FastAPI Commerce API]
+    MCPClient[External MCP client] -->|Streamable HTTP + Bearer token| MCP[FastMCP server]
+    API --> Auth[(SQLite users and tokens)]
+    MCP --> Auth
+    API --> DB[(SQLite commerce data)]
+    MCP --> DB
+    Seeder[Dataset importer] --> DB
+    API -->|shared MCP handlers| ToolLogic[Restaurant and order tools]
+    MCP --> ToolLogic
+    ToolLogic --> DB
+```
+
+## Data model overview
+
+- `users` stores the profile, saved delivery address, dietary settings, allergen restrictions, budget, and password hash when password authentication is used.
+- `auth_tokens` maps bearer tokens to users. The API middleware and MCP HTTP middleware resolve this mapping for protected requests.
+- `restaurants` and `dishes` hold the imported challenge catalogue. The importer preserves the supplied restaurant and dish identifiers.
+- `cart` stores user-scoped dish quantities; `orders` and `order_items` store placed orders; `order_previews` stores the expiring, one-time confirmation and cart snapshot.
+- Group-order share records and order status are managed by the commerce database; the group owner remains responsible for merging a guest contribution into their cart.
+
+## Design trade-offs
+
+- **SQLite** keeps local setup and the single-container challenge deployment simple. A multi-instance production deployment should move to a managed database and use migrations/backups designed for concurrent access.
+- **Deterministic intent handling** keeps the evaluation path reproducible and avoids requiring an API key, but it is less flexible than a hosted language model for open-ended conversation.
+- **Simulated ETA and order status** make the challenge self-contained; ETA is not live traffic routing and status changes are not connected to a delivery partner.
+- **Browser-native speech** avoids a separate speech service, but availability and quality depend on the user's browser and device.
+- **SSE** provides simple server-pushed chat and tracking updates; deployments must support long-lived HTTP responses and appropriate proxy timeouts.
+- **One container with two processes** simplifies the challenge deployment. Larger deployments should split the API and MCP service into independently monitored services while retaining shared persistence.
+
+## Validation boundaries
+
+The repository CI validates unit tests, the supplied 40-intent evaluation, Docker image construction, API health, and unauthenticated MCP rejection. A successful CI run does not by itself certify a third-party MCP client, prove a public deployment is reachable, or validate live traffic/weather integrations. The MCP endpoint should be tested with a valid bearer token in an external MCP client before claiming interoperability certification.
