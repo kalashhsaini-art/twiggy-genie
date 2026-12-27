@@ -44,6 +44,24 @@ def init_db():
         conn.execute("ALTER TABLE order_previews ADD COLUMN cart_snapshot TEXT")
     if "expires_at" not in preview_columns:
         conn.execute("ALTER TABLE order_previews ADD COLUMN expires_at REAL NOT NULL DEFAULT 0")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS group_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_user_id INTEGER NOT NULL,
+            share_token TEXT UNIQUE NOT NULL,
+            expires_at REAL NOT NULL,
+            status TEXT DEFAULT 'OPEN'
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS group_order_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id INTEGER NOT NULL,
+            contributor_name TEXT NOT NULL,
+            dish_id TEXT NOT NULL,
+            quantity INTEGER NOT NULL
+        )
+    """)
     conn.commit()
     conn.close()
 
