@@ -924,26 +924,26 @@ def normalize_hinglish_message(message: str) -> str:
 
     text = str(message or "").strip().lower()
     replacements = (
-        (r"\\bkam\\s+teekha\\b", "less spicy"),
-        (r"\\bthoda\\s+kam\\s+teekha\\b", "less spicy"),
-        (r"\\bzyada\\s+teekha\\b", "spicy"),
-        (r"\\bbahut\\s+teekha\\b", "spicy"),
-        (r"\\bteekha\\b", "spicy"),
-        (r"\\bbina\\s+", "without "),
-        (r"\\bmere\\s+liye\\b", "for me"),
-        (r"\\bmujhe\\b", ""),
-        (r"\\bchahiye\\b", ""),
-        (r"\\bkhana\\s+hai\\b", "want food"),
-        (r"\\bkuch\\b", "something"),
-        (r"\\bdo\\s+kar\\s+do\\b", "make it two"),
-        (r"\\b2\\s+kar\\s+do\\b", "make it two"),
-        (r"\\bkar\\s+do\\b", "please do"),
-        (r"\\baur\\b", "and"),
-        (r"\\bkam\\b", "less"),
+        (r"\bkam\s+teekha\b", "less spicy"),
+        (r"\bthoda\s+kam\s+teekha\b", "less spicy"),
+        (r"\bzyada\s+teekha\b", "spicy"),
+        (r"\bbahut\s+teekha\b", "spicy"),
+        (r"\bteekha\b", "spicy"),
+        (r"\bbina\s+", "without "),
+        (r"\bmere\s+liye\b", "for me"),
+        (r"\bmujhe\b", ""),
+        (r"\bchahiye\b", ""),
+        (r"\bkhana\s+hai\b", "want food"),
+        (r"\bkuch\b", "something"),
+        (r"\bdo\s+kar\s+do\b", "make it two"),
+        (r"\b2\s+kar\s+do\b", "make it two"),
+        (r"\bkar\s+do\b", "please do"),
+        (r"\baur\b", "and"),
+        (r"\bkam\b", "less"),
     )
     for pattern, replacement in replacements:
         text = re.sub(pattern, replacement, text, flags=re.I)
-    return re.sub(r"\\s+", " ", text).strip()
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def resolve_conversation_message(message: str, history: list) -> str:
