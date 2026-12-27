@@ -91,6 +91,16 @@ def add_to_cart(user_id: int, dish_id: str, quantity: int = 1) -> str:
 
     try:
         validate_dish_for_user(conn, user_id, dish_id)
+        restaurant = conn.execute(
+            """SELECT r.is_open FROM restaurants r
+               JOIN dishes d ON d.restaurant_id = r.id
+               WHERE d.id = ?""",
+            (dish_id,)
+        ).fetchone()
+        if not restaurant or not bool(restaurant["is_open"]):
+            raise ValueError("Restaurant is closed or unavailable")
+        if int(quantity) < 1:
+            raise ValueError("Quantity must be at least 1")
         conn.execute(
             "INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
             (user_id, dish_id, quantity)
@@ -200,6 +210,16 @@ def place_order(confirmation_id: str) -> dict:
 
         if not items:
             return {"error": "Cart is empty"}
+
+        closed = conn.execute(
+            """SELECT DISTINCT r.name FROM cart c
+               JOIN dishes d ON c.dish_id = d.id
+               JOIN restaurants r ON d.restaurant_id = r.id
+               WHERE c.user_id = ? AND COALESCE(r.is_open, 0) != 1""",
+            (user_id,)
+        ).fetchall()
+        if closed:
+            return {"error": "Restaurant is closed. Remove its dishes before ordering."}
 
         cursor = conn.execute(
             """INSERT INTO orders
