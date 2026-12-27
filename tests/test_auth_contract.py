@@ -38,6 +38,24 @@ class AuthenticationContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"status": "ok"})
 
+    def test_user_profile_endpoint_is_private_and_never_exposes_password_hash(self):
+        email = "private-" + secrets.token_hex(6) + "@example.test"
+        signup = self.client.post("/auth/signup", json={
+            "name": "Private User", "email": email, "password": "test-password-123",
+            "city": "Delhi", "diet": "veg", "allergens": [], "budget": 500,
+        })
+        self.assertEqual(signup.status_code, 200)
+        token = signup.json()["token"]
+        profile = self.client.get("/api/me", headers={"Authorization": "Bearer " + token})
+        user_id = profile.json()["id"]
+
+        anonymous = self.client.get(f"/users/{user_id}")
+        self.assertEqual(anonymous.status_code, 401)
+        private = self.client.get(f"/users/{user_id}",
+                                  headers={"Authorization": "Bearer " + token})
+        self.assertEqual(private.status_code, 200)
+        self.assertNotIn("password_hash", private.json())
+
     def test_eval_token_rejects_unsupported_diet(self):
         response = self.client.post("/api/eval/token", json={
             "diet": "vegan",

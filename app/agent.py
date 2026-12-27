@@ -46,10 +46,6 @@ async def refine_search_query(message: str) -> str | None:
 
 async def run_tool(tool_name: str, arguments: dict, token: str | None = None):
     """Execute through the shared FastMCP client/tool registry."""
-    if tool_name == "search_restaurants":
-        refined = await refine_search_query(str(arguments.get("query", "")))
-        if refined:
-            arguments = {**arguments, "query": refined}
     if token:
         mcp_url = os.getenv("TWIGGY_MCP_URL", "http://127.0.0.1:8003/mcp")
         async with Client(mcp_url, auth=token) as client:

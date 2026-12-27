@@ -13,7 +13,8 @@ Twiggy Genie is an AI-powered food-ordering assistant for discovering restaurant
 - Restaurant availability checks before an order is placed.
 - Bearer-token protection for cart and order endpoints.
 - Order tracking simulator and cancellation.
-- Delivery ETA estimate using dish preparation time and Haversine distance.
+- Delivery ETA estimate using dish preparation time and Haversine distance; the browser requests location permission before sharing coordinates and clearly reports when travel time cannot be calculated.
+- Authenticated Genie chat uses the signed-in user's saved dietary profile and most-ordered dish as preference memory.
 - FastMCP tools for restaurant search, menus, cart, order preview, placement, tracking, and cancellation.
 - Browser UI at `/ui` and interactive API documentation at `/docs`.
 

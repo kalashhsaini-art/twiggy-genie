@@ -39,7 +39,7 @@ The included browser experience uses deterministic API-side filtering and explic
 
 The users table also stores email, salted PBKDF2 password hash, delivery address, allergens and budget. Email/password signup and login issue bearer tokens. The order_previews table stores a canonical cart snapshot and an expiry timestamp; confirmation IDs expire after 10 minutes and are single-use.
 
-The API exposes /api/chat/stream for SSE chat tokens and tool trace events, /orders/stream/{order_id} for server-pushed order lifecycle updates, and /api/preferences/usual for a simple most-frequently-ordered dish lookup. Browser speech input uses the Web Speech API when supported. The default agent is deterministic; optional hosted-LLM search-phrase refinement is supported when configured.
+The API exposes /api/chat/stream for SSE chat tokens and tool trace events, /orders/stream/{order_id} for server-pushed order lifecycle updates, and /api/preferences/usual for a simple most-frequently-ordered dish lookup. Authenticated Genie chat loads the signed-in user's saved profile and most-ordered dish; a "usual" request searches that dish. Chat without a bearer token remains available for the challenge evaluator and does not receive another user's history. Browser speech input uses the Web Speech API when supported. The default agent is deterministic; optional hosted-LLM search-phrase refinement is supported when configured.
 
 ## Known remaining scope
 

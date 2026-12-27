@@ -55,6 +55,8 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <div id="cartItems">Loading cart...</div>
 <h3 id="total">Total: ₹0</h3>
 <button onclick="loadCart()">Refresh Cart</button>
+<button onclick="requestDeliveryLocation()">Use current location for delivery ETA (optional)</button>
+<small id="locationStatus">Location not shared; ETA will not include travel time.</small>
 <button onclick="previewOrder()">Preview Order</button>
 <button onclick="createGroupOrder()">Create group order link</button>
 <button onclick="speakLastReply()">Speak reply</button>
@@ -70,6 +72,24 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <script>
 let userId = localStorage.getItem('twiggy_user_id');
 let accessToken = localStorage.getItem('twiggy_access_token');
+let deliveryCoordinates = null;
+
+function requestDeliveryLocation(){
+ const status=document.getElementById('locationStatus');
+ if(!navigator.geolocation){status.textContent='Location is not supported by this browser.';return;}
+ status.textContent='Requesting permission…';
+ navigator.geolocation.getCurrentPosition(
+  position=>{
+   deliveryCoordinates={lat:position.coords.latitude,lng:position.coords.longitude};
+   status.textContent='Delivery location set for this order’s ETA. Coordinates are not saved.';
+  },
+  error=>{
+   deliveryCoordinates=null;
+   status.textContent=error.code===1?'Location permission was not granted. You can still order without a travel ETA.':'Could not get location. You can still order without a travel ETA.';
+  },
+  {enableHighAccuracy:false,timeout:10000,maximumAge:60000}
+ );
+}
 
 async function createGroupOrder(){
  const box=document.getElementById('groupPanel');
@@ -216,7 +236,7 @@ async function send(){
  try{
   const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
   const response=await fetch('/api/chat/stream',{
-   method:'POST',headers:{'Content-Type':'application/json'},
+   method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
    body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value,mcp_token:accessToken})
   });
   if(!response.ok)throw new Error('Search failed');
@@ -242,6 +262,11 @@ async function send(){
   window.conversationHistory.push({role:'assistant',content:reply.textContent});
   window.conversationHistory=window.conversationHistory.slice(-12);
   window.lastSearchResults=data.results||[];
+  if(data.preference_memory?.name){
+   const memory=document.createElement('small');
+   memory.textContent='Your usual from past orders: '+data.preference_memory.name+' ('+data.preference_memory.order_count+' orders)';
+   chat.appendChild(memory);
+  }
   (window.lastSearchResults).forEach(d=>{
    const card=document.createElement('div'); card.className='dish';
    const info=document.createElement('p');
@@ -401,14 +426,22 @@ const confirmation=confirm(
    return;
   }
 
-  const placeResponse=await fetch('/orders/place?confirmation_id='+encodeURIComponent(data.confirmation_id)+'&high_value_confirmed='+highValueConfirmed,{
+  const orderParams=new URLSearchParams({confirmation_id:data.confirmation_id,high_value_confirmed:String(highValueConfirmed)});
+  if(deliveryCoordinates){
+   orderParams.set('delivery_lat',String(deliveryCoordinates.lat));
+   orderParams.set('delivery_lng',String(deliveryCoordinates.lng));
+  }
+  const placeResponse=await fetch('/orders/place?'+orderParams.toString(),{
    method: 'POST', headers: {'Authorization': 'Bearer ' + accessToken},});
 
   const placed=await placeResponse.json();
 
   if(!placeResponse.ok)throw new Error(JSON.stringify(placed));
 
-  box.textContent='Order placed! Order ID: '+placed.order_id+' | Status: '+placed.status;
+  const etaText=placed.delivery_eta_minutes===null || placed.delivery_eta_minutes===undefined
+   ? ' | ETA unavailable: '+(placed.delivery_eta_note||'delivery location not shared')
+   : ' | Estimated delivery: '+placed.delivery_eta_minutes+' min ('+(placed.delivery_eta_note||'estimate')+')';
+  box.textContent='Order placed! Order ID: '+placed.order_id+' | Status: '+placed.status+etaText;
   loadCart();
  }catch(e){
   box.textContent='Order failed: '+e.message;
