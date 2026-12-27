@@ -1180,6 +1180,7 @@ async def genie_chat(payload: dict, request: Request):
                 "preference_memory": usual_preference,
                 "mcp_tool_calls": mcp_tool_calls, "tool_trace": tool_trace}
 
+from pathlib import Path
 from fastapi.responses import FileResponse
 
 @app.get("/ui")
@@ -1189,7 +1190,7 @@ def genie_ui():
 
 @app.get("/static/twiggy-genie-mascot.webp")
 def twiggy_genie_logo():
-    return FileResponse("app/static/twiggy-genie-mascot.webp", media_type="image/webp")
+    return FileResponse(Path(__file__).resolve().parent / "static" / "twiggy-genie-mascot.webp", media_type="image/webp", headers={"Cache-Control":"no-cache"})
 
 @app.get("/menu")
 def get_menu():
