@@ -57,6 +57,10 @@ small{color:var(--muted)}
 #profilePanel>h2:first-child{margin-top:0}
 #ordersPanel #cart{margin-top:0}
 @media(max-width:650px){.app-nav{top:4px}.app-nav .nav-tab{padding:10px 6px;font-size:12px}}
+
+.advanced-options{margin:16px 0;padding:13px 15px;border:1px solid var(--line);border-radius:14px;background:#fbfcf8}
+.advanced-options summary{cursor:pointer;font-weight:750;color:var(--green);font-size:14px}
+.advanced-options[open] summary{margin-bottom:12px}
 </style>
 </head>
 <body>
@@ -71,7 +75,7 @@ small{color:var(--muted)}
 <section class="tab-panel" id="profilePanel" data-panel="profile">
 <h2>My Profile</h2>
 <p>Set your delivery city and food preferences. Genie uses these when finding dishes.</p>
-<p>Set your preferences once. Genie uses them to make smarter recommendations.</p>
+
 <label>City <input id="profileCity" value="Delhi"></label>
 <label>Address <input id="profileAddress" placeholder="Delivery address"></label>
 <label>Diet <select id="profileDiet">
@@ -93,6 +97,7 @@ small{color:var(--muted)}
 
 <div id="mealSuggestions"></div>
 <div id="chat"></div>
+<details class="advanced-options"><summary>Browse full menu & filters</summary>
 <button onclick="showMenu(null, 'All Dishes')">View All Dishes</button>
 <input id="dishSearch" placeholder="Search dishes..." oninput="filterDishes(this.value)">
 <select id="cuisineFilter" onchange="filterCuisine(this.value)">
@@ -109,6 +114,7 @@ small{color:var(--muted)}
 <option value="nonveg">Non-Vegetarian</option>
 </select>
 <div id="menu"></div>
+</details>
 </section>
 
 <section class="tab-panel" id="ordersPanel" data-panel="orders">
@@ -120,9 +126,11 @@ small{color:var(--muted)}
 <button onclick="requestDeliveryLocation()">Use current location for delivery ETA (optional)</button>
 <small id="locationStatus">Location not shared; ETA will not include travel time.</small>
 <button onclick="previewOrder()">Preview Order</button>
+<details class="advanced-options"><summary>More options</summary>
 <button onclick="createGroupOrder()">Create group order link</button>
 <button onclick="speakLastReply()">Speak reply</button>
 <div id="groupPanel"></div>
+</details>
 <div id="orderResult"></div>
 <h3>Track Your Order</h3>
 <input id="trackId" placeholder="Enter Order ID">
