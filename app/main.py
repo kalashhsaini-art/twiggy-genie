@@ -442,102 +442,122 @@ def cancel_order(order_id: int, request: Request):
     }
 
 
+class EvalProfile(BaseModel):
+    name: str = "Twiggy User"
+    city: str = "Delhi"
+    diet: str = "any"
+    allergens: list[str] = []
+    budget: int = Field(default=500, ge=0)
+
+
 @app.post("/api/eval/token")
-def eval_token():
+def eval_token(profile: EvalProfile | None = None):
     import secrets
 
+    profile = profile or EvalProfile()
     conn = get_db()
-
-    conn.execute("""
-        CREATE TABLE IF NOT EXISTS auth_tokens (
-            token TEXT PRIMARY KEY,
-            user_id INTEGER NOT NULL
+    try:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS auth_tokens (
+                token TEXT PRIMARY KEY,
+                user_id INTEGER NOT NULL
+            )
+        """)
+        cursor = conn.execute(
+            """INSERT INTO users (name, city, diet, budget, allergens)
+               VALUES (?, ?, ?, ?, ?)""",
+            (profile.name, profile.city, profile.diet, profile.budget,
+             json.dumps(profile.allergens))
         )
-    """)
-
-    cursor = conn.execute(
-        "INSERT INTO users (name, city, diet, budget) VALUES (?, ?, ?, ?)",
-        ("Twiggy User", "Delhi", "veg", 500)
-    )
-
-    user_id = cursor.lastrowid
-    token = secrets.token_urlsafe(32)
-
-    conn.execute(
-        "INSERT INTO auth_tokens (token, user_id) VALUES (?, ?)",
-        (token, user_id)
-    )
-
-    conn.commit()
-    conn.close()
-
-    return {
-        "user_id": user_id,
-        "access_token": token,
-        "token_type": "Bearer"
-    }
-
+        user_id = cursor.lastrowid
+        token = secrets.token_urlsafe(32)
+        conn.execute(
+            "INSERT INTO auth_tokens (token, user_id) VALUES (?, ?)",
+            (token, user_id)
+        )
+        conn.commit()
+        return {"user_id": user_id, "access_token": token, "token_type": "Bearer"}
+    finally:
+        conn.close()
 
 
 @app.post("/api/chat")
 async def genie_chat(payload: dict):
     import json
+    import re
+    from app.guards import words, norm
 
     message = str(payload.get("message", "")).strip()
-    city = str(payload.get("city", "Delhi")).strip()
     profile = payload.get("profile") or {}
-    diet = str(profile.get("diet", "any")).lower()
-    allergens = [str(a).lower() for a in profile.get("allergens", [])]
+    city = str(profile.get("city") or payload.get("city") or "Delhi").strip()
+    diet = norm(profile.get("diet", "any"))
+    allergens = words(profile.get("allergens", []))
+    budget = profile.get("budget")
+    budget_match = re.search(r"under\\s*(?:₹|rs\\.?\\s*)?(\\d+)", message, re.I)
+    if budget_match:
+        budget = int(budget_match.group(1))
+    if budget is not None:
+        try:
+            budget = max(0, int(budget))
+        except (TypeError, ValueError):
+            budget = None
+    time_match = re.search(r"(?:within|in)\\s*(\\d+)\\s*(?:minutes?|mins?)", message, re.I)
+    max_prep = int(time_match.group(1)) if time_match else None
+
+    generic = {"something", "anything", "nice", "good", "food", "please", "order",
+               "get", "me", "i", "want", "would", "like", "to", "eat", "some",
+               "under", "within", "in", "minutes", "minute", "mins", "arrives",
+               "arrive", "that", "is", "am", "a", "an", "the", "for", "two",
+               "spicy", "light", "lunch", "dinner", "breakfast"}
+    terms = [x.lower() for x in re.findall(r"[a-zA-Z]+", message)
+             if x.lower() not in generic and len(x) > 2]
+    if not terms:
+        return {"reply": "What dish or cuisine would you prefer?", "results": [],
+                "needs_clarification": True}
 
     conn = get_db()
     try:
         rows = conn.execute("""
-            SELECT dishes.*, restaurants.name AS restaurant_name,
-                   restaurants.city AS restaurant_city,
-                   restaurants.is_open AS restaurant_is_open
-            FROM dishes
-            JOIN restaurants ON dishes.restaurant_id = restaurants.id
-            WHERE LOWER(restaurants.city) = LOWER(?)
-              AND restaurants.is_open = 1
+            SELECT d.*, r.name AS restaurant_name, r.city AS restaurant_city,
+                   r.is_open AS restaurant_is_open, r.rating AS restaurant_rating
+            FROM dishes d JOIN restaurants r ON d.restaurant_id = r.id
+            WHERE LOWER(r.city) = LOWER(?)
+              AND LOWER(CAST(r.is_open AS TEXT)) IN ('1', 'true', 'yes', 'open')
         """, (city,)).fetchall()
-
         results = []
         for row in rows:
             dish = dict(row)
-            veg_type = str(dish.get("veg_type", "")).lower()
-
-            veg_type = veg_type.strip().lower().replace("_", "-")
-            if diet in ("veg", "vegetarian") and veg_type not in ("veg", "vegetarian"):
+            veg = norm(dish.get("veg_type", ""))
+            if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain"):
                 continue
-            if diet in ("non-veg", "nonveg", "non vegetarian", "nonvegetarian") and veg_type not in ("non-veg", "nonveg", "non veg"):
+            if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian"):
                 continue
-            if diet in ("egg", "eggetarian") and veg_type not in ("veg", "vegetarian", "egg", "eggetarian"):
+            if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg"):
                 continue
-            if diet == "jain" and (
-                veg_type not in ("veg", "vegetarian")
-                or not bool(dish.get("jain_friendly"))
-            ):
+            if diet == "jain" and not bool(dish.get("jain_friendly")):
                 continue
-            if diet == "vegan" and veg_type != "vegan":
+            if diet == "vegan":
+                # Dataset labels do not certify vegan suitability; require an explicit vegan label.
+                if veg != "vegan":
+                    continue
+            dish_allergens = words(dish.get("allergens"))
+            if allergens.intersection(dish_allergens):
                 continue
-
-            raw_allergens = dish.get("allergens") or []
-            if isinstance(raw_allergens, str):
-                try:
-                    raw_allergens = json.loads(raw_allergens)
-                except (ValueError, TypeError):
-                    raw_allergens = raw_allergens.replace(";", ",").split(",")
-
-            dish_allergens = {str(a).strip().lower() for a in raw_allergens if str(a).strip()}
-            if set(allergens).intersection(dish_allergens):
+            if budget is not None and int(dish.get("price") or 0) > budget:
                 continue
-
+            if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
+                continue
+            searchable = " ".join(str(dish.get(k, "")) for k in ("name", "restaurant_name"))
+            if not any(term in searchable.lower() for term in terms):
+                continue
             results.append(dish)
 
-        return {
-            "reply": f"Found {len(results)} matching dishes in {city}.",
-            "results": results
-        }
+        results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
+        if not results:
+            return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
+                    "results": [], "needs_clarification": True}
+        return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
+                "results": results[:20], "needs_confirmation_before_order": True}
     finally:
         conn.close()
 
