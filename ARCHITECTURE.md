@@ -9,7 +9,7 @@
 
 ## MCP tools
 
-The MCP service exposes `search_restaurants`, `get_menu`, `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
+The MCP service exposes `search_restaurants`, `get_menu`, `add_to_cart`, `update_cart_item`, `remove_from_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`, and `cancel_order`.
 
 All remote MCP HTTP requests require an `Authorization: Bearer <token>` header. The token is looked up in `auth_tokens` and bound to the request context. Cart and order tools enforce that context rather than trusting a caller-supplied user ID. Order tracking and cancellation are scoped to the authenticated owner.
 
