@@ -455,6 +455,10 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
             )
             delivery_eta_note = "Estimated preparation plus straight-line travel time; not live traffic."
     order_id = cursor.lastrowid
+    conn.execute(
+        "UPDATE orders SET delivery_eta_minutes = ? WHERE id = ?",
+        (delivery_eta_minutes, order_id)
+    )
 
     for item in items:
         conn.execute("""
@@ -521,7 +525,7 @@ async def stream_order_status(order_id: int, request: Request):
         for _ in range(len(stages)):
             conn = get_db()
             try:
-                row = conn.execute("SELECT status FROM orders WHERE id = ? AND user_id = ?",
+                row = conn.execute("SELECT status, delivery_eta_minutes FROM orders WHERE id = ? AND user_id = ?",
                                    (order_id, request.state.user_id)).fetchone()
                 if not row:
                     yield "event: error\ndata: " + json.dumps({"message": "Order not found"}) + "\n\n"
@@ -531,7 +535,10 @@ async def stream_order_status(order_id: int, request: Request):
                     status = stages[stages.index(status) + 1]
                     conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
                     conn.commit()
-                yield "event: status\ndata: " + json.dumps({"order_id": order_id, "status": status}) + "\n\n"
+                yield "event: status\ndata: " + json.dumps({
+                    "order_id": order_id, "status": status,
+                    "delivery_eta_minutes": row["delivery_eta_minutes"]
+                }) + "\n\n"
                 if status in ("DELIVERED", "CANCELLED"):
                     return
             finally:
@@ -566,6 +573,7 @@ def track_order(order_id: int, request: Request):
         return {
             "order_id": order["id"],
             "status": current,
+            "delivery_eta_minutes": order["delivery_eta_minutes"],
             "message": "Order status updated successfully"
         }
     finally:
