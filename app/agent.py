@@ -11,6 +11,8 @@ async def run_tool(tool_name: str, arguments: dict):
 
         structured = getattr(result, "structured_content", None)
         if structured is not None:
+            if isinstance(structured, dict) and set(structured) == {"result"}:
+                return structured["result"]
             return structured
 
         content = getattr(result, "content", None) or []
