@@ -14,7 +14,9 @@ Twiggy Genie is an AI-powered food-ordering assistant for discovering restaurant
 - Bearer-token protection for cart and order endpoints.
 - Order tracking simulator and cancellation.
 - Delivery ETA estimate using dish preparation time and Haversine distance; the browser requests location permission before sharing coordinates and clearly reports when travel time cannot be calculated.
+- Time-of-day meal suggestions and optional weather-aware suggestions in the browser UI using Open-Meteo.
 - Authenticated Genie chat uses the signed-in user's saved dietary profile and most-ordered dish as preference memory.
+- Hinglish mode normalizes common food-order phrases and uses Hindi speech recognition/speech output where the browser supports it; it is a bounded bilingual aid, not full Hindi natural-language understanding.
 - FastMCP tools for restaurant search, menus, cart, order preview, placement, tracking, and cancellation.
 - Browser UI at `/ui` and interactive API documentation at `/docs`.
 
@@ -74,6 +76,8 @@ The MCP server uses the same SQLite database file, `twiggy.db`, as the API. Its 
 
 Cart and order routes require an `Authorization: Bearer <token>` header. The evaluation helper endpoint `POST /api/eval/token` creates a test user and token for local evaluation. Do not expose this helper in a public production deployment.
 
+For a browser test account, open `/ui`, choose **Create account**, and register with your own email, password, city, diet, allergens, and budget. Then use **Log in** on later visits. The repository intentionally does not publish shared demo credentials. For automated/local MCP testing, create a disposable profile with `POST /api/eval/token` while `TWIGGY_DISABLE_EVAL_TOKEN=0`; this endpoint is disabled on the public Fly.io deployment.
+
 ## Delivery ETA
 
 The estimate is:
@@ -92,6 +96,10 @@ python tests/evaluate.py
 
 The evaluation script sends all 40 supplied sample intents to `POST /api/chat`, validates dietary/allergen/budget/confirmation expectations, and writes `evaluation-results.json` with pass rate, violations, latency, MCP tool-call count, and estimated hosted-model cost. At least 25 intents must be evaluated. The default agent is deterministic; optional hosted-LLM search-phrase refinement is available when configured.
 
+### Latest recorded evaluation
+
+The latest successful GitHub Actions evaluation (27 December 2026, commit `4ec5629`) completed **40/40 intents (100% success), with 0 failed intents and 0 reported constraint violations**. Average response latency was **61.53 ms**. The run made **450 MCP tool calls**, averaging **11.25 calls per intent** (450 ÷ 40). Estimated hosted-model cost was **$0.00**, because this deterministic evaluation run did not call a hosted LLM. These are CI-run results, not a guarantee of identical latency on another machine. The evaluator now also writes `average_mcp_tool_calls` into its JSON report.
+
 ## License
 
 No license has been specified yet.
@@ -109,7 +117,7 @@ External validation still required: public hosting and incognito verification, c
 
 AI usage log: ChatGPT assisted with code review, implementation, debugging, tests, and documentation. No hosted LLM API is invoked by the deterministic Genie or evaluation path.
 
-Additional UI features: shareable group-order links (friends can add dishes; the owner merges the group into their cart), time-of-day meal suggestions at /api/suggestions, optional browser speech input and speech output, and live SSE order tracking. Browser speech support varies by browser.
+Additional UI features: shareable group-order links (friends can add dishes; the owner merges the group into their cart), time-of-day meal suggestions at /api/suggestions, weather-aware suggestions at /api/weather-suggestions, optional browser speech input and speech output, Hinglish phrase normalization, and live SSE order tracking. Browser speech support varies by browser.
 
 
 ## Docker deployment

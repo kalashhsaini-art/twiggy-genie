@@ -148,6 +148,7 @@ def main():
         "success_rate_percent": round((passed / total) * 100, 2) if total else 0,
         "average_latency_ms": round(statistics.mean(latencies), 2) if latencies else None,
         "total_mcp_tool_calls": total_tool_calls,
+        "average_mcp_tool_calls": round(total_tool_calls / total, 2) if total else 0.0,
         "estimated_model_cost_usd": 0.0,
         "cost_note": "No hosted LLM API is invoked by this deterministic evaluation path.",
         "failures": failures,
@@ -158,7 +159,8 @@ def main():
     print(f"Total: {total} | Passed: {passed} | Failed: {failed}")
     print(f"Success rate: {report['success_rate_percent']}%")
     print(f"Average latency: {report['average_latency_ms']} ms")
-    print(f"MCP tool calls: {total_tool_calls}")
+    print(f"Total MCP tool calls: {total_tool_calls}")
+    print(f"Average MCP tool calls per intent: {report['average_mcp_tool_calls']}")
     print("Estimated model cost: $0.00 (no hosted LLM used)")
     print(f"Detailed report: {REPORT_FILE}")
     if failed:
