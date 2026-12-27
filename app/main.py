@@ -845,6 +845,37 @@ def time_based_suggestions():
     return {"meal": meal, "suggestions": ideas}
 
 
+def resolve_conversation_message(message: str, history: list) -> str:
+    """Resolve short follow-ups and explicit dish substitutions from recent chat turns."""
+    import re
+    clean_history = [str(item.get("content", "")).strip()
+                     for item in history[-8:]
+                     if isinstance(item, dict) and item.get("role") == "user"
+                     and str(item.get("content", "")).strip()]
+    previous = clean_history[-1] if clean_history else ""
+    text = message.strip()
+
+    substitution_patterns = (
+        r"\b(?:instead of|rather than)\s+.+?\s+(?:get|choose|order|add|try|have)\s+(.+)$",
+        r"\b(?:replace|swap)\s+.+?\s+(?:with|for)\s+(.+)$",
+        r"\bchange\s+.+?\s+to\s+(.+)$",
+    )
+    for pattern in substitution_patterns:
+        match = re.search(pattern, text, re.I)
+        if match and match.group(1).strip():
+            return match.group(1).strip()
+
+    followup_starters = (
+        "under ", "within ", "no ", "without ", "make it ", "keep it ",
+        "same but ", "also ", "and ", "jain", "vegetarian", "eggetarian",
+        "nonveg", "spicier", "less spicy", "not spicy", "gluten free",
+    )
+    if previous and (text.lower().startswith(followup_starters)
+                     or re.fullmatch(r"(?:jain|veg|vegetarian|eggetarian|nonveg|vegan)", text, re.I)):
+        return previous + " " + text
+    return text
+
+
 @app.post("/api/chat")
 async def genie_chat(payload: dict):
     import json
@@ -852,6 +883,8 @@ async def genie_chat(payload: dict):
     from app.guards import words, norm
 
     message = str(payload.get("message", "")).strip()
+    history = payload.get("history") if isinstance(payload.get("history"), list) else []
+    search_message = resolve_conversation_message(message, history)
     profile = payload.get("profile") or {}
     city = str(profile.get("city") or payload.get("city") or "Delhi").strip()
     diet = norm(profile.get("diet", "any"))
@@ -879,10 +912,10 @@ async def genie_chat(payload: dict):
                "gluten", "egg", "shellfish", "tree", "nut", "nuts",
                "chinese", "indian", "italian", "mexican", "continental",
                "cuisine", "under", "budget", "arrive", "arrives", "fast"}
-    terms = [x.lower() for x in re.findall(r"[a-zA-Z]+", message)
+    terms = [x.lower() for x in re.findall(r"[a-zA-Z]+", search_message)
              if x.lower() not in generic and len(x) > 2]
     follow_up_only = bool(re.match(r"^(make it|make that|change it|same|that|two|it)\b", message, re.I))
-    has_broad_preference = any(x in message.lower() for x in
+    has_broad_preference = any(x in search_message.lower() for x in
                                ("spicy", "light", "lunch", "dinner", "breakfast",
                                 "vegetarian", "jain", "vegan", "chinese", "indian",
                                 "italian", "mexican", "dessert", "under", "allergic",
@@ -919,7 +952,7 @@ async def genie_chat(payload: dict):
 
     results = []
     cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
-    requested_cuisine = next((c for c in cuisine_filters if c in message.lower()), None)
+    requested_cuisine = next((c for c in cuisine_filters if c in search_message.lower()), None)
     for row in rows:
         dish = dict(row)
         if requested_cuisine and requested_cuisine not in str(dish.get("restaurant_cuisine", "")).lower():
@@ -945,7 +978,7 @@ async def genie_chat(payload: dict):
                               ("name", "restaurant_name", "restaurant_cuisine"))
         if terms and not any(term in searchable.lower() for term in terms):
             continue
-        if "spicy" in message.lower() and int(dish.get("spice_level") or 0) < 3:
+        if "spicy" in search_message.lower() and "less spicy" not in search_message.lower() and "not spicy" not in search_message.lower() and int(dish.get("spice_level") or 0) < 3:
             continue
         results.append(dish)
 
