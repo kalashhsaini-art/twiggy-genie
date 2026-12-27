@@ -61,6 +61,13 @@ small{color:var(--muted)}
 .advanced-options{margin:16px 0;padding:13px 15px;border:1px solid var(--line);border-radius:14px;background:#fbfcf8}
 .advanced-options summary{cursor:pointer;font-weight:750;color:var(--green);font-size:14px}
 .advanced-options[open] summary{margin-bottom:12px}
+.profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;max-width:760px;margin:22px 0}
+.profile-form label{display:flex;flex-direction:column;gap:8px;color:#526158;font-size:13px;font-weight:750;min-width:0}
+.profile-form input,.profile-form select{width:100%;min-height:50px;border-radius:13px;padding:13px 15px}
+.profile-form .wide-field{grid-column:1/-1}
+.save-profile{min-width:160px;padding:13px 22px}
+#profileStatus{min-height:22px;color:var(--green);font-weight:650}
+@media(max-width:650px){.profile-form{grid-template-columns:1fr;gap:14px;margin:18px 0}.profile-form .wide-field{grid-column:auto}.profile-form label{font-size:13px}.profile-form input,.profile-form select{min-height:52px}}
 </style>
 </head>
 <body>
@@ -76,15 +83,23 @@ small{color:var(--muted)}
 <h2>My Profile</h2>
 <p>Set your delivery city and food preferences. Genie uses these when finding dishes.</p>
 
-<label>City <input id="profileCity" value="Delhi"></label>
-<label>Address <input id="profileAddress" placeholder="Delivery address"></label>
-<label>Diet <select id="profileDiet">
+<div class="profile-form">
+<label>Delivery city
+<select id="profileCity">
+<option>Delhi</option><option>Bengaluru</option><option>Chennai</option><option>Hyderabad</option><option>Mumbai</option><option>Pune</option>
+</select></label>
+<label class="wide-field">Delivery address
+<input id="profileAddress" placeholder="House / street / area"></label>
+<label>Food preference <select id="profileDiet">
 <option value="veg">Vegetarian</option><option value="jain">Jain</option>
 <option value="eggetarian">Eggetarian</option><option value="nonveg">Non-vegetarian</option>
 </select></label>
-<label>Allergens (comma-separated) <input id="profileAllergens" placeholder="peanut, dairy"></label>
 <label>Budget (₹) <input id="profileBudget" type="number" min="0" value="500"></label>
-<button onclick="initUser()">Save Profile</button>
+<label class="wide-field">Allergies (optional)
+<input id="profileAllergens" placeholder="Example: peanut, dairy"></label>
+</div>
+<button class="save-profile" onclick="initUser()">Save changes</button>
+<p id="profileStatus" role="status" aria-live="polite"></p>
 </section>
 
 <section class="tab-panel active" id="homePanel" data-panel="home">
@@ -292,21 +307,27 @@ function showAuthPanel(profile){
  box.append(heading,name,email,password,login,signup,status);
 }
 async function initUser(){
- const profile={city:document.getElementById('profileCity').value.trim()||'Delhi',address:document.getElementById('profileAddress').value.trim(),diet:document.getElementById('profileDiet').value,allergens:document.getElementById('profileAllergens').value.split(',').map(x=>x.trim()).filter(Boolean),budget:Number(document.getElementById('profileBudget').value||500)};
+ const profile={
+  city:document.getElementById('profileCity').value.trim(),
+  address:document.getElementById('profileAddress').value.trim(),
+  diet:document.getElementById('profileDiet').value,
+  allergens:document.getElementById('profileAllergens').value.split(',').map(x=>x.trim()).filter(Boolean),
+  budget:Number(document.getElementById('profileBudget').value||500)
+ };
+ const status=document.getElementById('profileStatus');
+ const button=document.querySelector('.save-profile');
+ status.textContent='Saving your preferences…';
+ button.disabled=true;
  try{
-  if(accessToken){
-   const existing=await fetch('/api/me',{headers:{'Authorization':'Bearer '+accessToken}});
-   if(existing.ok){saveAuth(accessToken,await existing.json(),profile);return;}
-  }
-  const response=await fetch('/api/eval/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)});
-  if(response.ok){
-   const data=await response.json(); const meResponse=await fetch('/api/me',{headers:{'Authorization':'Bearer '+data.token}});
-   const me=await meResponse.json(); if(!meResponse.ok)throw new Error(me.detail||'Could not load profile');
-   saveAuth(data.token,me,profile); return;
-  }
-  if(response.status===404){showAuthPanel(profile);return;}
-  const error=await response.json(); throw new Error(error.detail||'Authentication failed');
- }catch(e){document.getElementById('cartItems').textContent='Authentication failed: '+e.message;}
+  if(!accessToken) throw new Error('Please sign in first, then save your profile.');
+  const response=await fetch('/api/me',{method:'PUT',headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},body:JSON.stringify(profile)});
+  const data=await response.json();
+  if(!response.ok) throw new Error(typeof data.detail==='string'?data.detail:'Could not save profile.');
+  saveAuth(accessToken,data,profile);
+  status.textContent='Profile saved successfully.';
+ }catch(e){
+  status.textContent=e.message;
+ }finally{button.disabled=false;}
 }
 
 window.lastSearchResults = window.lastSearchResults || [];
