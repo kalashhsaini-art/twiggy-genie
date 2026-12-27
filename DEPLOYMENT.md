@@ -12,6 +12,8 @@ The API/UI and MCP service run in the same Docker machine and share a persistent
 
 The intended API URL is `https://twiggy-genie.fly.dev`; the MCP URL is `https://twiggy-genie.fly.dev:8004/mcp`. Verify both from a signed-out/private browser session. Keep `TWIGGY_DISABLE_EVAL_TOKEN=1` in production.
 
+The browser requests geolocation only after the user presses the optional location button. Coordinates stay in page memory and are sent only with the order-placement request; they are not saved in the browser profile. Without coordinates, ordering still works and the response states that the ETA excludes travel time.
+
 ## Important
 
 Fly.io account authentication, billing/usage limits, volume creation, and secret entry are account-owner actions. A repository change does not mean the app has been deployed. Do not commit API keys or tokens. Keep the SQLite volume attached to the running machine.
