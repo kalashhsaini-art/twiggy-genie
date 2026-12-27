@@ -11,9 +11,9 @@
 body{margin:0;padding:34px 20px 64px;background:radial-gradient(ellipse at 8% 0%,#d7edff 0,transparent 38%),radial-gradient(ellipse at 95% 25%,#e3f3ff 0,transparent 32%),var(--cream);font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--ink);line-height:1.55}
 main{max-width:1120px;margin:0 auto;padding:30px 34px 38px;background:rgba(255,255,255,.94);border:1px solid rgba(214,231,245,.95);border-radius:28px;box-shadow:var(--shadow)}
 .app-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}.header-tagline{font-size:10px;font-weight:800;letter-spacing:.16em;color:#365e76;text-align:right;white-space:nowrap}
-.brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:-.04em;font-size:20px}
-.brand-logo{width:54px;height:54px;object-fit:cover;border-radius:15px;box-shadow:0 6px 18px rgba(23,63,92,.16);flex:none}
-.brand-copy{display:flex;flex-direction:column;gap:1px;line-height:1.05}.brand-name{font-size:20px;font-weight:950;letter-spacing:.055em;color:#173f5c}.brand-byline{font-size:12px;font-style:normal;font-weight:500;letter-spacing:.015em;color:#7293a8;margin-left:9px}
+.brand{display:flex;align-items:center;min-width:0}
+.brand-logo{display:block;width:112px;height:112px;object-fit:contain;border-radius:0;box-shadow:none;flex:none}
+.brand-copy{display:none}
 .header-note,.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--green2)}
 .header-note{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right}.header-note .byline{font-size:10px;letter-spacing:.08em;text-transform:none;color:#7390a5;font-weight:700}
 .hero{position:relative;overflow:hidden;padding:42px 38px;margin-bottom:28px;border-radius:23px;background:#174d70;color:#fff}
@@ -63,7 +63,7 @@ button:active{transform:translateY(0)}
 #menu h3{grid-column:1/-1}
 #menu .dish{margin:0}
 small{color:var(--muted)}
-@media(max-width:650px){body{padding:12px 10px 36px}main{padding:18px 15px 24px;border-radius:20px}.app-header{margin-bottom:16px}.header-tagline{font-size:7px;letter-spacing:.09em;white-space:normal;max-width:112px}.header-note{display:none}.hero{padding:26px 22px;border-radius:18px}.hero h1{font-size:34px}main>label{display:flex;width:100%;margin:7px 0}main>label input,main>label select{width:100%}#cart{padding:16px}button{margin:4px 4px 4px 0}#menu{grid-template-columns:1fr}}
+@media(max-width:650px){body{padding:12px 10px 36px}main{padding:18px 15px 24px;border-radius:20px}.app-header{margin-bottom:16px}.brand-logo{width:88px;height:88px}.header-tagline{font-size:7px;letter-spacing:.09em;white-space:normal;max-width:112px}.header-note{display:none}.hero{padding:26px 22px;border-radius:18px}.hero h1{font-size:34px}main>label{display:flex;width:100%;margin:7px 0}main>label input,main>label select{width:100%}#cart{padding:16px}button{margin:4px 4px 4px 0}#menu{grid-template-columns:1fr}}
 
 .app-nav{display:flex;gap:8px;padding:7px;margin:0 0 24px;background:#edf6fd;border:1px solid var(--line);border-radius:14px;position:sticky;top:8px;z-index:5}
 .app-nav .nav-tab{flex:1;margin:0;background:transparent;color:#526158;box-shadow:none}
@@ -110,15 +110,7 @@ small{color:var(--muted)}
 </head>
 <body>
 <main>
-<header class="app-header"><div class="brand"><svg class="brand-logo" viewBox="0 0 64 64" role="img" aria-label="Twiggy Genie mascot" xmlns="http://www.w3.org/2000/svg">
-<defs><linearGradient id="tgBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d91bd"/><stop offset="1" stop-color="#174c70"/></linearGradient></defs>
-<rect width="64" height="64" rx="17" fill="url(#tgBlue)"/>
-<path d="M18 29c-5-1-7-5-5-9 2-4 7-5 10-2 1-7 10-10 15-5 5-2 11 2 10 8 5 2 5 9 0 11H18z" fill="#fff"/>
-<path d="M18 31h29v7c0 8-6 14-14 14s-15-6-15-14z" fill="#fff"/>
-<path d="M24 39c2 2 4 2 6 0m7 0c2 2 4 2 6 0" stroke="#24618a" stroke-width="2.4" stroke-linecap="round" fill="none"/>
-<path d="M30 46c2 2 5 2 7 0" stroke="#24618a" stroke-width="2" stroke-linecap="round" fill="none"/>
-<path d="M49 13l2.2 4.8L56 20l-4.8 2.2L49 27l-2.2-4.8L42 20l4.8-2.2z" fill="#dff5ff"/>
-</svg><span class="brand-copy"><span class="brand-name">TWIGGY GENIE</span><span class="brand-byline">by Kalashh</span></span></div><div class="header-tagline">YOUR PERSONAL FOOD CONCIERGE</div></header>
+<header class="app-header"><div class="brand"><img class="brand-logo" src="/static/twiggy-genie-approved-logo.jpg?v=1" alt="Twiggy Genie by Kalashh logo" fetchpriority="high" decoding="async"></div><div class="header-tagline">YOUR PERSONAL FOOD CONCIERGE</div></header>
 <nav class="app-nav" aria-label="Main navigation">
 <button class="nav-tab active" data-tab="home" onclick="setActiveTab('home')">Discover</button>
 <button class="nav-tab" data-tab="orders" onclick="setActiveTab('orders')">Cart & Orders</button>
