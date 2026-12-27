@@ -648,7 +648,7 @@ async def genie_chat(payload: dict):
             continue
         results.append(dish)
 
-    quantity_match = re.search(r"\b(\d+)\b", message)
+    quantity_match = re.search(r"\b(?:order|add|make it)\s+(\d+)\b", message, re.I)
     requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
     results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
     for dish in results:
