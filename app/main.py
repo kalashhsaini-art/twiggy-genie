@@ -28,7 +28,9 @@ app = FastAPI(title="Twiggy Genie API")
 async def verify_bearer_token(request, call_next):
     path = request.url.path
 
-    if path.startswith("/cart/") or path.startswith("/orders/") or path == "/api/me" or path.startswith("/api/preferences/"):
+    if (path.startswith("/cart/") or path.startswith("/orders/") or path == "/api/me"
+            or path.startswith("/api/preferences/") or path == "/groups"
+            or (path.startswith("/groups/") and path.endswith("/merge"))):
         auth = request.headers.get("Authorization", "")
 
         if not auth.startswith("Bearer "):
@@ -715,6 +717,124 @@ def usual_order(request: Request):
         return dict(row) if row else {"message": "No previous orders yet."}
     finally:
         conn.close()
+
+
+class GroupItem(BaseModel):
+    contributor_name: str = Field(default="Guest", min_length=1, max_length=80)
+    dish_id: str
+    quantity: int = Field(default=1, ge=1, le=50)
+
+
+@app.post("/groups")
+def create_group_order(request: Request):
+    import secrets
+    conn = get_db()
+    try:
+        token = secrets.token_urlsafe(24)
+        cursor = conn.execute(
+            "INSERT INTO group_orders (owner_user_id, share_token, expires_at) VALUES (?, ?, ?)",
+            (request.state.user_id, token, time.time() + 86400))
+        conn.commit()
+        return {"group_id": cursor.lastrowid, "share_token": token,
+                "share_url": str(request.base_url).rstrip("/") + "/groups/" + token,
+                "expires_in_hours": 24}
+    finally:
+        conn.close()
+
+
+@app.get("/groups/{share_token}")
+def view_group_order(share_token: str):
+    conn = get_db()
+    try:
+        group = conn.execute("SELECT * FROM group_orders WHERE share_token = ?",
+                             (share_token,)).fetchone()
+        if not group or group["status"] != "OPEN" or time.time() >= group["expires_at"]:
+            raise HTTPException(status_code=404, detail="Group link is invalid, expired, or closed")
+        rows = conn.execute("""SELECT gi.contributor_name, gi.dish_id, gi.quantity,
+                                      d.name, d.price, d.price * gi.quantity AS subtotal
+                               FROM group_order_items gi JOIN dishes d ON d.id = gi.dish_id
+                               WHERE gi.group_id = ? ORDER BY gi.id""",
+                            (group["id"],)).fetchall()
+        return {"status": group["status"], "items": [dict(row) for row in rows],
+                "total": sum(row["subtotal"] for row in rows)}
+    finally:
+        conn.close()
+
+
+@app.post("/groups/{share_token}/items")
+def add_group_order_item(share_token: str, item: GroupItem):
+    conn = get_db()
+    try:
+        group = conn.execute("SELECT * FROM group_orders WHERE share_token = ?",
+                             (share_token,)).fetchone()
+        if not group or group["status"] != "OPEN" or time.time() >= group["expires_at"]:
+            raise HTTPException(status_code=404, detail="Group link is invalid, expired, or closed")
+        validate_dish_for_user(conn, group["owner_user_id"], item.dish_id)
+        restaurant = conn.execute("""SELECT r.is_open FROM restaurants r
+                                     JOIN dishes d ON d.restaurant_id = r.id
+                                     WHERE d.id = ?""", (item.dish_id,)).fetchone()
+        if not restaurant or str(restaurant["is_open"]).lower() not in ("1", "true", "yes", "open"):
+            raise HTTPException(status_code=400, detail="Restaurant is closed or unavailable")
+        conn.execute("""INSERT INTO group_order_items
+                        (group_id, contributor_name, dish_id, quantity)
+                        VALUES (?, ?, ?, ?)""",
+                     (group["id"], item.contributor_name, item.dish_id, item.quantity))
+        conn.commit()
+        return {"message": "Item added to shared order", "group_id": group["id"]}
+    finally:
+        conn.close()
+
+
+@app.post("/groups/{share_token}/merge")
+def merge_group_order(share_token: str, request: Request):
+    conn = get_db()
+    try:
+        group = conn.execute("SELECT * FROM group_orders WHERE share_token = ?",
+                             (share_token,)).fetchone()
+        if not group or group["owner_user_id"] != request.state.user_id:
+            raise HTTPException(status_code=404, detail="Group order not found")
+        if group["status"] != "OPEN" or time.time() >= group["expires_at"]:
+            raise HTTPException(status_code=400, detail="Group order is closed or expired")
+        rows = conn.execute("SELECT dish_id, SUM(quantity) AS quantity FROM group_order_items WHERE group_id = ? GROUP BY dish_id",
+                            (group["id"],)).fetchall()
+        if not rows:
+            raise HTTPException(status_code=400, detail="Shared order has no items")
+        for row in rows:
+            validate_dish_for_user(conn, request.state.user_id, row["dish_id"])
+            existing = conn.execute("SELECT quantity FROM cart WHERE user_id = ? AND dish_id = ?",
+                                    (request.state.user_id, row["dish_id"])).fetchone()
+            if existing:
+                conn.execute("UPDATE cart SET quantity = ? WHERE user_id = ? AND dish_id = ?",
+                             (int(existing["quantity"]) + int(row["quantity"]),
+                              request.state.user_id, row["dish_id"]))
+            else:
+                conn.execute("INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
+                             (request.state.user_id, row["dish_id"], row["quantity"]))
+        conn.execute("UPDATE group_orders SET status = 'MERGED' WHERE id = ?", (group["id"],))
+        conn.commit()
+        return {"message": "Shared items merged into your cart. Preview before checkout.",
+                "items_merged": len(rows)}
+    finally:
+        conn.close()
+
+
+@app.get("/api/suggestions")
+def time_based_suggestions():
+    from datetime import datetime
+    hour = datetime.now().hour
+    if 5 <= hour < 11:
+        meal = "breakfast"
+        ideas = ["idli", "dosa", "paratha", "poha"]
+    elif 11 <= hour < 16:
+        meal = "lunch"
+        ideas = ["thali", "biryani", "rice bowl", "roti"]
+    elif 16 <= hour < 19:
+        meal = "evening snack"
+        ideas = ["sandwich", "chaat", "snacks"]
+    else:
+        meal = "dinner"
+        ideas = ["paneer", "dal", "noodles", "soup"]
+    return {"meal": meal, "suggestions": ideas}
 
 
 @app.post("/api/chat")
