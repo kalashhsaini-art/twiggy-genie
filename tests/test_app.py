@@ -25,6 +25,8 @@ class ApplicationRouteSmokeTests(unittest.TestCase):
 
     def test_mcp_service_is_registered(self):
         self.assertEqual(mcp.name, "Twiggy Genie")
+        http_app = mcp.http_app(path="/mcp")
+        self.assertIsNotNone(http_app)
 
 
 if __name__ == "__main__":
