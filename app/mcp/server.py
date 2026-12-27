@@ -111,6 +111,44 @@ def add_to_cart(user_id: int, dish_id: str, quantity: int = 1) -> dict:
 
 
 @mcp.tool()
+def update_cart_item(user_id: int, dish_id: str, quantity: int) -> dict:
+    """Change the quantity of a dish already in the authenticated user's cart."""
+    uid = scoped_user_id(user_id)
+    if int(quantity) < 1:
+        raise ValueError("Quantity must be at least 1")
+    conn = get_conn()
+    try:
+        validate_dish_for_user(conn, uid, dish_id)
+        cursor = conn.execute(
+            "UPDATE cart SET quantity = ? WHERE user_id = ? AND dish_id = ?",
+            (int(quantity), uid, dish_id)
+        )
+        if cursor.rowcount == 0:
+            return {"error": "Cart item not found"}
+        conn.commit()
+        return {"message": "Cart quantity updated"}
+    finally:
+        conn.close()
+
+
+@mcp.tool()
+def remove_from_cart(user_id: int, dish_id: str) -> dict:
+    """Remove a dish from the authenticated user's cart."""
+    uid = scoped_user_id(user_id)
+    conn = get_conn()
+    try:
+        cursor = conn.execute(
+            "DELETE FROM cart WHERE user_id = ? AND dish_id = ?", (uid, dish_id)
+        )
+        if cursor.rowcount == 0:
+            return {"error": "Cart item not found"}
+        conn.commit()
+        return {"message": "Item removed from cart"}
+    finally:
+        conn.close()
+
+
+@mcp.tool()
 def view_cart(user_id: int) -> dict:
     """View the authenticated user's cart and total."""
     uid = scoped_user_id(user_id)
