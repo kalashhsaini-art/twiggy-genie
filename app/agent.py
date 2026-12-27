@@ -1,8 +1,17 @@
 import json
 from fastmcp import Client
-from app.mcp.server import mcp
+from app.mcp.server import get_menu, mcp, search_restaurants
+
 
 async def run_tool(tool_name: str, arguments: dict):
+    # The web agent and remote MCP endpoint share these exact registered handlers.
+    local_tools = {
+        "search_restaurants": search_restaurants,
+        "get_menu": get_menu,
+    }
+    if tool_name in local_tools:
+        return local_tools[tool_name](**arguments)
+
     async with Client(mcp) as client:
         result = await client.call_tool(tool_name, arguments)
 
@@ -16,7 +25,6 @@ async def run_tool(tool_name: str, arguments: dict):
             return structured
 
         content = getattr(result, "content", None) or []
-
         for item in content:
             text = getattr(item, "text", None)
             if text:
@@ -27,5 +35,4 @@ async def run_tool(tool_name: str, arguments: dict):
                     return parsed
                 except (json.JSONDecodeError, TypeError):
                     return {"result": text}
-
         return {"result": "Tool completed but returned no content."}
