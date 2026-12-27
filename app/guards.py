@@ -35,7 +35,7 @@ def norm(value):
 
 _ALLERGEN_GROUPS = {
     "peanut": {"peanut", "peanuts", "groundnut", "groundnuts"},
-    "tree_nut": {"tree nut", "tree nuts", "almond", "almonds", "cashew", "cashews",
+    "tree_nut": {"nut", "nuts", "tree nut", "tree nuts", "almond", "almonds", "cashew", "cashews",
                  "walnut", "walnuts", "pistachio", "pistachios", "pecan", "pecans",
                  "hazelnut", "hazelnuts", "macadamia", "brazil nut", "brazil nuts"},
     "milk": {"milk", "dairy", "lactose", "casein", "whey", "butter", "cheese",
