@@ -147,3 +147,9 @@ GitHub Actions runs Gitleaks against the checked-out repository history on pushe
 ### Remote MCP client smoke test
 
 The Docker CI smoke test connects to the mapped `/mcp` endpoint using a separate FastMCP client process, obtains a disposable CI-only bearer token, verifies all ten required tools are discoverable, and calls `search_restaurants`. The challenge token helper is enabled only inside that throwaway CI container; keep `TWIGGY_DISABLE_EVAL_TOKEN=1` for public deployments.
+
+---
+
+## Copyright
+
+© 2026 Kalashh. All rights reserved.
