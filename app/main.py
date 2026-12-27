@@ -7,6 +7,7 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
 from app.database import get_db, init_db
+from app.order_snapshot import build_cart_snapshot, snapshot_matches
 
 
 def calculate_travel_minutes(lat1, lng1, lat2, lng2):
@@ -329,12 +330,13 @@ def preview_order(user_id: int, request: Request):
         raise HTTPException(status_code=400, detail="Cart is empty")
 
     total = sum(item["price"] * item["quantity"] for item in items)
+    cart_snapshot = build_cart_snapshot(items)
     confirmation_id = str(uuid.uuid4())
 
     conn.execute("""
-        INSERT INTO order_previews (user_id, confirmation_id, total)
-        VALUES (?, ?, ?)
-    """, (user_id, confirmation_id, total))
+        INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot)
+        VALUES (?, ?, ?, ?)
+    """, (user_id, confirmation_id, total, cart_snapshot))
 
     conn.commit()
     conn.close()
@@ -382,7 +384,7 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     if user and user["budget"] is not None and current_total > int(user["budget"]):
         conn.close()
         raise HTTPException(status_code=400, detail="Order exceeds the user's saved budget. Update the cart or budget before ordering.")
-    if current_total != int(preview["total"]):
+    if current_total != int(preview["total"]) or not snapshot_matches(preview["cart_snapshot"], items):
         conn.close()
         raise HTTPException(status_code=400, detail="Cart changed after preview. Preview the order again.")
     if current_total > 2000 and not high_value_confirmed:

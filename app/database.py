@@ -76,9 +76,13 @@ def create_order_previews_table():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id INTEGER,
             confirmation_id TEXT UNIQUE,
-            total INTEGER
+            total INTEGER,
+            cart_snapshot TEXT
         )
     """)
+    columns = [row["name"] for row in conn.execute("PRAGMA table_info(order_previews)").fetchall()]
+    if "cart_snapshot" not in columns:
+        conn.execute("ALTER TABLE order_previews ADD COLUMN cart_snapshot TEXT")
     conn.commit()
     conn.close()
 
