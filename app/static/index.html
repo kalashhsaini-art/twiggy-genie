@@ -4,6 +4,7 @@
 <title>Twiggy Genie</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="theme-color" content="#dceeff">
+<link rel="preload" as="image" href="/static/twiggy-genie-mascot.webp?v=3" fetchpriority="high">
 <style>
 :root{color-scheme:light;--ink:#18334b;--muted:#6d8295;--green:#24618a;--green2:#174c70;--lime:#d9f1ff;--cream:#eef7ff;--line:#dceaf5;--card:#fff;--shadow:0 18px 50px rgba(43,91,130,.10)}
 *{box-sizing:border-box}
@@ -109,7 +110,7 @@ small{color:var(--muted)}
 </head>
 <body>
 <main>
-<header class="app-header"><div class="brand"><img class="brand-logo" src="/static/twiggy-genie-mascot.webp?v=2" alt="Twiggy Genie mascot"><span class="brand-copy"><span class="brand-name">TWIGGY GENIE</span><span class="brand-byline">by Kalashh</span></span></div><div class="header-tagline">YOUR PERSONAL FOOD CONCIERGE</div></header>
+<header class="app-header"><div class="brand"><img class="brand-logo" src="/static/twiggy-genie-mascot.webp?v=3" fetchpriority="high" decoding="async" alt="Twiggy Genie mascot"><span class="brand-copy"><span class="brand-name">TWIGGY GENIE</span><span class="brand-byline">by Kalashh</span></span></div><div class="header-tagline">YOUR PERSONAL FOOD CONCIERGE</div></header>
 <nav class="app-nav" aria-label="Main navigation">
 <button class="nav-tab active" data-tab="home" onclick="setActiveTab('home')">Discover</button>
 <button class="nav-tab" data-tab="orders" onclick="setActiveTab('orders')">Cart & Orders</button>
@@ -272,21 +273,26 @@ function speakLastReply(){
 
 async function loadMealSuggestions(){
  const box=document.getElementById('mealSuggestions');
- try{
-  const r=await fetch('/api/suggestions');const d=await r.json();
+ const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
+ const city=profile.city||'Delhi';
+ const [timeResult,weatherResult]=await Promise.allSettled([
+  fetch('/api/suggestions').then(r=>{if(!r.ok)throw new Error('time');return r.json();}),
+  fetch('/api/weather-suggestions?city='+encodeURIComponent(city)).then(r=>{if(!r.ok)throw new Error('weather');return r.json();})
+ ]);
+ if(timeResult.status==='fulfilled'){
+  const d=timeResult.value;
   box.textContent='Time-based idea ('+d.meal+'): '+d.suggestions.join(', ');
- }catch(e){box.textContent='Time-based suggestions unavailable.';}
- try{
-  const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
-  const city=profile.city||'Delhi';
-  const response=await fetch('/api/weather-suggestions?city='+encodeURIComponent(city));
-  const weather=await response.json();
+ }else{box.textContent='Time-based suggestions unavailable.';}
+ if(weatherResult.status==='fulfilled'&&weatherResult.value.available){
+  const weather=weatherResult.value;
   const line=document.createElement('p');
-  line.textContent=weather.available
-   ? 'Weather idea ('+weather.city+', '+weather.temperature_c+'°C): '+weather.suggestions.join(', ')
-   : 'Weather-based ideas are temporarily unavailable.';
+  line.textContent='Weather idea ('+weather.city+', '+weather.temperature_c+'°C): '+weather.suggestions.join(', ');
   box.appendChild(line);
- }catch(e){}
+ }else{
+  const line=document.createElement('p');
+  line.textContent='Weather ideas will appear when live weather is reachable.';
+  box.appendChild(line);
+ }
 }
 
 function startVoice(){
