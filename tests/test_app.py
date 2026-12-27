@@ -1,6 +1,7 @@
 import unittest
 
 from app.main import app
+from app.mcp.server import mcp
 
 
 class ApplicationRouteSmokeTests(unittest.TestCase):
@@ -21,6 +22,9 @@ class ApplicationRouteSmokeTests(unittest.TestCase):
 
     def test_application_has_expected_title(self):
         self.assertEqual(app.title, "Twiggy Genie API")
+
+    def test_mcp_service_is_registered(self):
+        self.assertEqual(mcp.name, "Twiggy Genie")
 
 
 if __name__ == "__main__":
