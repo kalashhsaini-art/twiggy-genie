@@ -26,6 +26,21 @@ def init_db():
             user_id INTEGER NOT NULL
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS order_previews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            confirmation_id TEXT UNIQUE,
+            total INTEGER,
+            cart_snapshot TEXT,
+            expires_at REAL
+        )
+    """)
+    preview_columns = [row["name"] for row in conn.execute("PRAGMA table_info(order_previews)").fetchall()]
+    if "cart_snapshot" not in preview_columns:
+        conn.execute("ALTER TABLE order_previews ADD COLUMN cart_snapshot TEXT")
+    if "expires_at" not in preview_columns:
+        conn.execute("ALTER TABLE order_previews ADD COLUMN expires_at REAL NOT NULL DEFAULT 0")
     conn.commit()
     conn.close()
 
