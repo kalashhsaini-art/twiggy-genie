@@ -125,6 +125,7 @@ async function initUser(){
  try{
   const profile={
    city:document.getElementById('profileCity').value.trim()||'Delhi',
+   address:document.getElementById('profileAddress').value.trim(),
    diet:document.getElementById('profileDiet').value,
    allergens:document.getElementById('profileAllergens').value.split(',').map(x=>x.trim()).filter(Boolean),
    budget:Number(document.getElementById('profileBudget').value||500)
