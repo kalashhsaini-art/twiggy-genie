@@ -632,6 +632,14 @@ class AccountSignup(BaseModel):
     budget: int = Field(default=500, ge=0)
 
 
+class ProfileUpdate(BaseModel):
+    city: str = Field(min_length=1, max_length=100)
+    address: str = Field(default="", max_length=300)
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
+    allergens: list[str] = Field(default_factory=list)
+    budget: int = Field(default=500, ge=0)
+
+
 class AccountLogin(BaseModel):
     email: str
     password: str
@@ -730,6 +738,29 @@ def eval_token(profile: EvalProfile | None = None):
         )
         conn.commit()
         return {"token": token}
+    finally:
+        conn.close()
+
+
+@app.put("/api/me")
+def update_current_user(profile: ProfileUpdate, request: Request):
+    import json
+    conn = get_db()
+    try:
+        cursor = conn.execute(
+            """UPDATE users SET city = ?, address = ?, diet = ?, allergens = ?, budget = ?
+               WHERE id = ?""",
+            (profile.city.strip(), profile.address.strip(), profile.diet,
+             json.dumps(profile.allergens), profile.budget, request.state.user_id)
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="User not found")
+        conn.commit()
+        row = conn.execute(
+            "SELECT id, name, city, address, diet, budget, allergens FROM users WHERE id = ?",
+            (request.state.user_id,)
+        ).fetchone()
+        return dict(row)
     finally:
         conn.close()
 
