@@ -110,7 +110,15 @@ small{color:var(--muted)}
 </head>
 <body>
 <main>
-<header class="app-header"><div class="brand"><img class="brand-logo" src="/static/twiggy-genie-mascot.webp?v=3" fetchpriority="high" decoding="async" alt="Twiggy Genie mascot"><span class="brand-copy"><span class="brand-name">TWIGGY GENIE</span><span class="brand-byline">by Kalashh</span></span></div><div class="header-tagline">YOUR PERSONAL FOOD CONCIERGE</div></header>
+<header class="app-header"><div class="brand"><svg class="brand-logo" viewBox="0 0 64 64" role="img" aria-label="Twiggy Genie mascot" xmlns="http://www.w3.org/2000/svg">
+<defs><linearGradient id="tgBlue" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#3d91bd"/><stop offset="1" stop-color="#174c70"/></linearGradient></defs>
+<rect width="64" height="64" rx="17" fill="url(#tgBlue)"/>
+<path d="M18 29c-5-1-7-5-5-9 2-4 7-5 10-2 1-7 10-10 15-5 5-2 11 2 10 8 5 2 5 9 0 11H18z" fill="#fff"/>
+<path d="M18 31h29v7c0 8-6 14-14 14s-15-6-15-14z" fill="#fff"/>
+<path d="M24 39c2 2 4 2 6 0m7 0c2 2 4 2 6 0" stroke="#24618a" stroke-width="2.4" stroke-linecap="round" fill="none"/>
+<path d="M30 46c2 2 5 2 7 0" stroke="#24618a" stroke-width="2" stroke-linecap="round" fill="none"/>
+<path d="M49 13l2.2 4.8L56 20l-4.8 2.2L49 27l-2.2-4.8L42 20l4.8-2.2z" fill="#dff5ff"/>
+</svg><span class="brand-copy"><span class="brand-name">TWIGGY GENIE</span><span class="brand-byline">by Kalashh</span></span></div><div class="header-tagline">YOUR PERSONAL FOOD CONCIERGE</div></header>
 <nav class="app-nav" aria-label="Main navigation">
 <button class="nav-tab active" data-tab="home" onclick="setActiveTab('home')">Discover</button>
 <button class="nav-tab" data-tab="orders" onclick="setActiveTab('orders')">Cart & Orders</button>
@@ -275,18 +283,26 @@ async function loadMealSuggestions(){
  const box=document.getElementById('mealSuggestions');
  const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
  const city=profile.city||'Delhi';
+ const coordinates={
+  Bengaluru:[12.9716,77.5946],Chennai:[13.0827,80.2707],Delhi:[28.6139,77.2090],
+  Hyderabad:[17.3850,78.4867],Mumbai:[19.0760,72.8777],Pune:[18.5204,73.8567]
+ };
+ const cityKey=Object.keys(coordinates).find(name=>name.toLowerCase()===String(city).toLowerCase())||'Delhi';
  const [timeResult,weatherResult]=await Promise.allSettled([
   fetch('/api/suggestions').then(r=>{if(!r.ok)throw new Error('time');return r.json();}),
-  fetch('/api/weather-suggestions?city='+encodeURIComponent(city)).then(r=>{if(!r.ok)throw new Error('weather');return r.json();})
+  fetch('https://api.open-meteo.com/v1/forecast?latitude='+coordinates[cityKey][0]+'&longitude='+coordinates[cityKey][1]+'&current=temperature_2m,weather_code&timezone=auto',{signal:AbortSignal.timeout(9000)}).then(r=>{if(!r.ok)throw new Error('weather');return r.json();})
  ]);
  if(timeResult.status==='fulfilled'){
   const d=timeResult.value;
   box.textContent='Time-based idea ('+d.meal+'): '+d.suggestions.join(', ');
  }else{box.textContent='Time-based suggestions unavailable.';}
- if(weatherResult.status==='fulfilled'&&weatherResult.value.available){
-  const weather=weatherResult.value;
+ if(weatherResult.status==='fulfilled'&&weatherResult.value.current){
+  const current=weatherResult.value.current;
+  const temp=Number(current.temperature_2m);
+  const code=Number(current.weather_code);
+  const ideas=(code>=51||code===45||code===48)?['hot soup','khichdi','warm dal and rice']:(temp>=33?['curd rice','fresh fruit bowl','light vegetable wrap']:(temp<=15?['warm soup','dal khichdi','hot vegetable pulao']:['balanced thali','vegetable rice bowl','fresh sandwich']));
   const line=document.createElement('p');
-  line.textContent='Weather idea ('+weather.city+', '+weather.temperature_c+'°C): '+weather.suggestions.join(', ');
+  line.textContent='Weather idea ('+cityKey+', '+temp+'°C): '+ideas.join(', ');
   box.appendChild(line);
  }else{
   const line=document.createElement('p');
@@ -766,7 +782,7 @@ restoreSession();
 joinGroupFromLink();
 loadMealSuggestions();
 let heroSlideIndex=0;
-setInterval(()=>{const slides=document.querySelectorAll('.hero-slide');if(slides.length<2)return;slides[heroSlideIndex].classList.remove('active');heroSlideIndex=(heroSlideIndex+1)%slides.length;slides[heroSlideIndex].classList.add('active');},2000);
+setInterval(()=>{const slides=document.querySelectorAll('.hero-slide');if(slides.length<2)return;slides[heroSlideIndex].classList.remove('active');heroSlideIndex=(heroSlideIndex+1)%slides.length;slides[heroSlideIndex].classList.add('active');},3000);
 </script>
 </body>
 </html>
