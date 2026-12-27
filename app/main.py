@@ -694,7 +694,7 @@ def eval_token(profile: EvalProfile | None = None):
 def current_user(request: Request):
     conn = get_db()
     try:
-        row = conn.execute("SELECT id, name, city, diet, budget, allergens FROM users WHERE id = ?",
+        row = conn.execute("SELECT id, name, city, address, diet, budget, allergens FROM users WHERE id = ?",
                            (request.state.user_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="User not found")
