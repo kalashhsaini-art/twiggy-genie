@@ -130,3 +130,7 @@ Docker Compose persists the database in the `twiggy-data` volume. Back it up bef
 **Public deployment safety:** `TWIGGY_DISABLE_EVAL_TOKEN=1` disables the challenge-only `POST /api/eval/token` route. Keep it enabled on public deployments. Set it to `0` only for isolated challenge evaluation/local testing. Create normal users through `/auth/signup` instead. Do not publish `.env` or real credentials.
 
 This Docker setup is a self-hostable deployment package, not proof that the project has been deployed to a public hosting provider. A persistent volume is required because the app uses SQLite.
+
+## Security scanning
+
+GitHub Actions runs Gitleaks against the checked-out repository history on pushes and pull requests. The workflow checks the full available Git history (`fetch-depth: 0`) and redacts findings in logs. A clean scan is evidence for the history included in that run; rotate any credential that is ever found and remove exposed credentials from the affected systems. This automated check does not replace provider-side secret revocation or a manual review of deployment configuration.
