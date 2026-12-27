@@ -584,6 +584,7 @@ class EvalProfile(BaseModel):
     diet: Literal["veg", "jain", "eggetarian", "nonveg"]
     allergens: list[str] = Field(default_factory=list)
     budget: int = Field(default=500, ge=0)
+    address: str = Field(default="", max_length=300)
 
 
 class AccountSignup(BaseModel):
