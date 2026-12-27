@@ -98,6 +98,21 @@ class GeniePreferenceMemoryTests(unittest.TestCase):
         self.assertEqual(calls[0][1]["query"], "paneer")
         self.assertTrue(any(x["name"] == "Paneer Tikka" for x in data["results"]))
 
+    def test_quantity_total_must_fit_saved_budget(self):
+        calls = []
+        async def no_rewrite(_message):
+            return None
+        with patch("app.agent.run_tool", side_effect=self._fake_tool(calls)), \
+             patch("app.agent.refine_search_query", side_effect=no_rewrite):
+            response = self.client.post("/api/chat", headers={
+                "Authorization": "Bearer " + self.token
+            }, json={
+                "message": "order 3 Paneer Tikka", "city": "Ambala",
+                "profile": {"city": "Ambala", "diet": "veg", "budget": 500},
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["results"], [])
+
     def test_hosted_query_rewrite_updates_the_result_filter_too(self):
         calls = []
         async def rewrite(_message):
