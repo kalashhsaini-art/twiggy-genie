@@ -26,10 +26,12 @@ button{padding:10px;background:#16834a;color:white;border:0;border-radius:5px;ma
 <button onclick="initUser()">Save Profile</button>
 
 <h3>Find Dishes</h3>
+<select id="language"><option value="en">English</option><option value="hinglish">Hinglish</option></select>
 <input id="msg" placeholder="What would you like to eat?">
 <button onclick="send()">Search</button>
 <button onclick="startVoice()">Voice input</button>
 
+<div id="mealSuggestions"></div>
 <div id="chat"></div>
 <button onclick="showMenu(null, 'All Dishes')">View All Dishes</button>
 <input id="dishSearch" placeholder="Search dishes..." oninput="filterDishes(this.value)">
@@ -107,14 +109,21 @@ function speakLastReply(){
  const text=document.querySelector('#chat p')?.textContent||'';
  if(!text||!window.speechSynthesis){alert('Speech output is not supported in this browser.');return;}
  const utterance=new SpeechSynthesisUtterance(text);
- utterance.lang='en-IN'; window.speechSynthesis.speak(utterance);
+ utterance.lang=document.getElementById('language').value==='hinglish'?'hi-IN':'en-IN'; window.speechSynthesis.speak(utterance);
+}
+
+async function loadMealSuggestions(){
+ try{
+  const r=await fetch('/api/suggestions');const d=await r.json();
+  document.getElementById('mealSuggestions').textContent='Time-based idea ('+d.meal+'): '+d.suggestions.join(', ');
+ }catch(e){}
 }
 
 function startVoice(){
  const SpeechRecognition=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(!SpeechRecognition){alert('Voice input is not supported in this browser.');return;}
  const recognition=new SpeechRecognition();
- recognition.lang='en-IN';
+ recognition.lang=document.getElementById('language').value==='hinglish'?'hi-IN':'en-IN';
  recognition.interimResults=false;
  recognition.onresult=event=>{document.getElementById('msg').value=event.results[0][0].transcript;send();};
  recognition.onerror=()=>alert('Voice input could not be started.');
@@ -186,7 +195,7 @@ async function send(){
   const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
   const response=await fetch('/api/chat/stream',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message,city:profile.city||'Delhi',profile})
+   body:JSON.stringify({message,city:profile.city||'Delhi',profile,language:document.getElementById('language').value})
   });
   if(!response.ok)throw new Error('Search failed');
   chat.replaceChildren();
@@ -458,6 +467,7 @@ async function loadCart() {
 
 initUser();
 joinGroupFromLink();
+loadMealSuggestions();
 </script>
 </body>
 </html>
