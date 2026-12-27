@@ -736,7 +736,7 @@ def create_group_order(request: Request):
             (request.state.user_id, token, time.time() + 86400))
         conn.commit()
         return {"group_id": cursor.lastrowid, "share_token": token,
-                "share_url": str(request.base_url).rstrip("/") + "/groups/" + token,
+                "share_url": str(request.base_url).rstrip("/") + "/ui?group=" + token,
                 "expires_in_hours": 24}
     finally:
         conn.close()
