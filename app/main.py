@@ -913,7 +913,7 @@ async def genie_chat(payload: dict):
     max_prep = int(time_match.group(1)) if time_match else None
 
     generic = {"something", "anything", "nice", "good", "food", "please", "order",
-               "get", "me", "i", "want", "would", "like", "to", "eat", "some",
+               "get", "me", "i", "it", "want", "would", "like", "to", "eat", "some", "make", "same", "but", "change", "instead", "replace", "swap", "with", "rather", "than", "choose", "try", "have", "less", "more",
                "under", "within", "in", "minutes", "minute", "mins", "arrives",
                "arrive", "that", "is", "am", "a", "an", "the", "for", "two",
                "spicy", "light", "lunch", "dinner", "breakfast", "jain",
@@ -930,7 +930,7 @@ async def genie_chat(payload: dict):
                                ("spicy", "light", "lunch", "dinner", "breakfast",
                                 "vegetarian", "jain", "vegan", "chinese", "indian",
                                 "italian", "mexican", "dessert", "under", "allergic",
-                                "without", "no ", "food"))
+                                "without", "no ", "food", "nonveg", "eggetarian", "egg", "veg"))
     if follow_up_only or (not terms and not has_broad_preference):
         return {"reply": "What dish or cuisine would you prefer?", "results": [],
                 "needs_clarification": True}
