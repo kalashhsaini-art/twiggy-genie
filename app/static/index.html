@@ -220,9 +220,9 @@ function showAuthPanel(profile){
   const body=mode==='signup'?{name:name.value.trim(),email:email.value.trim(),password:password.value,city:profile.city,address:profile.address,diet:profile.diet,allergens:profile.allergens,budget:profile.budget}:{email:email.value.trim(),password:password.value};
   try{
    const response=await fetch(mode==='signup'?'/auth/signup':'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
-   const data=await response.json(); if(!response.ok)throw new Error(data.detail||'Authentication failed');
+   const data=await response.json(); if(!response.ok)throw new Error(typeof data.detail==='string'?data.detail:JSON.stringify(data.detail||data));
    const meResponse=await fetch('/api/me',{headers:{'Authorization':'Bearer '+data.token}});
-   const me=await meResponse.json(); if(!meResponse.ok)throw new Error(me.detail||'Could not load profile');
+   const me=await meResponse.json(); if(!meResponse.ok)throw new Error(typeof me.detail==='string'?me.detail:JSON.stringify(me.detail||me));
    profile.city=me.city; profile.address=me.address||''; profile.diet=me.diet; profile.budget=me.budget;
    profile.allergens=Array.isArray(me.allergens)?me.allergens:JSON.parse(me.allergens||'[]');
    saveAuth(data.token,me,profile); box.textContent='Signed in successfully.';
