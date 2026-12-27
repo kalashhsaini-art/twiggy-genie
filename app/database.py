@@ -17,6 +17,15 @@ def init_db():
     allergens TEXT DEFAULT '[]'
         )
     """)
+    user_columns = [row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()]
+    if "allergens" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN allergens TEXT DEFAULT '[]'")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS auth_tokens (
+            token TEXT PRIMARY KEY,
+            user_id INTEGER NOT NULL
+        )
+    """)
     conn.commit()
     conn.close()
 
