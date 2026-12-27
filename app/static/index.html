@@ -217,7 +217,7 @@ async function send(){
   const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
   const response=await fetch('/api/chat/stream',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value})
+   body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value,mcp_token:accessToken})
   });
   if(!response.ok)throw new Error('Search failed');
   chat.replaceChildren();
