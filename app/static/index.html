@@ -133,9 +133,21 @@ function speakLastReply(){
 }
 
 async function loadMealSuggestions(){
+ const box=document.getElementById('mealSuggestions');
  try{
   const r=await fetch('/api/suggestions');const d=await r.json();
-  document.getElementById('mealSuggestions').textContent='Time-based idea ('+d.meal+'): '+d.suggestions.join(', ');
+  box.textContent='Time-based idea ('+d.meal+'): '+d.suggestions.join(', ');
+ }catch(e){box.textContent='Time-based suggestions unavailable.';}
+ try{
+  const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
+  const city=profile.city||'Delhi';
+  const response=await fetch('/api/weather-suggestions?city='+encodeURIComponent(city));
+  const weather=await response.json();
+  const line=document.createElement('p');
+  line.textContent=weather.available
+   ? 'Weather idea ('+weather.city+', '+weather.temperature_c+'°C): '+weather.suggestions.join(', ')
+   : 'Weather-based ideas are temporarily unavailable.';
+  box.appendChild(line);
  }catch(e){}
 }
 
