@@ -1046,6 +1046,7 @@ async def genie_chat(payload: dict, request: Request):
         diet = "nonveg"
     elif re.search(r"\b(?:vegetarian|veg)\b", search_message, re.I):
         diet = "veg"
+    from app.guards import allergen_conflicts
     allergens = words(profile.get("allergens", []))
     avoid_match = re.search(r"\b(?:no|without|allergic to)\s+([a-z ,]+)", message, re.I)
     if avoid_match:
@@ -1124,6 +1125,9 @@ async def genie_chat(payload: dict, request: Request):
                 dish_row["restaurant_rating"] = restaurant.get("rating")
                 rows.append(dish_row)
 
+        quantity_match = re.search(r"\b(?:order|add|make it|quantity)\s+(\d+)\b", message, re.I)
+        requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
+        requested_quantity = min(max(requested_quantity, 1), 50)
         results = []
         cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
         requested_cuisine = next((c for c in cuisine_filters if c in search_message.lower()), None)
@@ -1142,9 +1146,10 @@ async def genie_chat(payload: dict, request: Request):
                 continue
             if diet == "vegan" and veg != "vegan":
                 continue
-            if allergens.intersection(words(dish.get("allergens"))):
+            if allergen_conflicts(allergens, dish.get("allergens")):
                 continue
-            if budget is not None and int(dish.get("price") or 0) > budget:
+            dish_total = int(dish.get("price") or 0) * requested_quantity
+            if budget is not None and dish_total > budget:
                 continue
             if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
                 continue
@@ -1156,8 +1161,6 @@ async def genie_chat(payload: dict, request: Request):
                 continue
             results.append(dish)
 
-        quantity_match = re.search(r"\b(?:order|add|make it|quantity)\s+(\d+)\b", message, re.I)
-        requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
         results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
         for dish in results:
             dish["requested_quantity"] = requested_quantity
