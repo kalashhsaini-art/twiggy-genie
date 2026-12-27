@@ -71,53 +71,9 @@ class CartItem(BaseModel):
 
 
 def validate_dish_for_user(conn, user_id, dish_id):
-    import json
+    from app.guards import check_dishes
 
-    user = conn.execute(
-        "SELECT diet, allergens FROM users WHERE id = ?",
-        (user_id,)
-    ).fetchone()
-
-    dish = conn.execute(
-        """SELECT veg_type, jain_friendly, allergens
-           FROM dishes WHERE id = ?""",
-        (dish_id,)
-    ).fetchone()
-
-    if not user or not dish:
-        raise HTTPException(status_code=404, detail="User or dish not found")
-
-    diet = str(user["diet"] or "").strip().lower()
-    veg = str(dish["veg_type"] or "").strip().lower()
-
-    allowed = {
-        "veg": {"veg", "vegetarian"},
-        "vegetarian": {"veg", "vegetarian"},
-        "jain": {"veg", "vegetarian"},
-        "eggetarian": {"veg", "vegetarian", "egg", "eggs"},
-        "nonveg": {"veg", "vegetarian", "egg", "eggs", "nonveg", "non veg", "non-veg"},
-        "non-veg": {"veg", "vegetarian", "egg", "eggs", "nonveg", "non veg", "non-veg"},
-    }
-
-    if diet in allowed and veg not in allowed[diet]:
-        raise HTTPException(status_code=400, detail="Dietary preference mismatch")
-
-    if diet == "jain" and not dish["jain_friendly"]:
-        raise HTTPException(status_code=400, detail="Dish is not Jain-friendly")
-
-    def values(raw):
-        try:
-            return {str(x).lower().strip() for x in json.loads(raw or "[]")}
-        except (ValueError, TypeError):
-            return set()
-
-    conflicts = values(user["allergens"]) & values(dish["allergens"])
-
-    if conflicts:
-        raise HTTPException(
-            status_code=400,
-            detail="Allergen conflict: " + ", ".join(sorted(conflicts))
-        )
+    return check_dishes(conn, user_id, [dish_id])
 
 
 def validate_user_cart(conn, user_id):
