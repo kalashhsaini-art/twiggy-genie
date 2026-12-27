@@ -11,6 +11,8 @@ class ApplicationRouteSmokeTests(unittest.TestCase):
             "/api/eval/token",
             "/api/chat",
             "/cart/add",
+            "/cart/update",
+            "/cart/remove",
             "/cart/{user_id}",
             "/orders/preview/{user_id}",
             "/orders/place",
