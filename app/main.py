@@ -888,9 +888,20 @@ async def genie_chat(payload: dict):
     profile = payload.get("profile") or {}
     city = str(profile.get("city") or payload.get("city") or "Delhi").strip()
     diet = norm(profile.get("diet", "any"))
+    if re.search(r"\bjain\b", message, re.I):
+        diet = "jain"
+    elif re.search(r"\b(?:eggetarian|egg)\b", message, re.I):
+        diet = "eggetarian"
+    elif re.search(r"\b(?:non.?veg|chicken|mutton|fish)\b", message, re.I):
+        diet = "nonveg"
+    elif re.search(r"\b(?:vegetarian|veg)\b", message, re.I):
+        diet = "veg"
     allergens = words(profile.get("allergens", []))
+    avoid_match = re.search(r"\b(?:no|without|allergic to)\s+([a-z ,]+)", message, re.I)
+    if avoid_match:
+        allergens.update(words(avoid_match.group(1)))
     budget = profile.get("budget")
-    budget_match = re.search(r"under\s*(?:₹|rs\.?\s*)?(\d+)", message, re.I)
+    budget_match = re.search(r"under\s*(?:₹|rs\.?\s*)?(\d+)", search_message, re.I)
     if budget_match:
         budget = int(budget_match.group(1))
     if budget is not None:
@@ -898,7 +909,7 @@ async def genie_chat(payload: dict):
             budget = max(0, int(budget))
         except (TypeError, ValueError):
             budget = None
-    time_match = re.search(r"(?:within|in)\s*(\d+)\s*(?:minutes?|mins?)", message, re.I)
+    time_match = re.search(r"(?:within|in)\s*(\d+)\s*(?:minutes?|mins?)", search_message, re.I)
     max_prep = int(time_match.group(1)) if time_match else None
 
     generic = {"something", "anything", "nice", "good", "food", "please", "order",
@@ -914,7 +925,7 @@ async def genie_chat(payload: dict):
                "cuisine", "under", "budget", "arrive", "arrives", "fast"}
     terms = [x.lower() for x in re.findall(r"[a-zA-Z]+", search_message)
              if x.lower() not in generic and len(x) > 2]
-    follow_up_only = bool(re.match(r"^(make it|make that|change it|same|that|two|it)\b", message, re.I))
+    follow_up_only = bool(re.match(r"^(make it|make that|change it|same|that|two|it)\b", message, re.I)) and not history
     has_broad_preference = any(x in search_message.lower() for x in
                                ("spicy", "light", "lunch", "dinner", "breakfast",
                                 "vegetarian", "jain", "vegan", "chinese", "indian",
@@ -982,7 +993,7 @@ async def genie_chat(payload: dict):
             continue
         results.append(dish)
 
-    quantity_match = re.search(r"\b(?:order|add|make it)\s+(\d+)\b", message, re.I)
+    quantity_match = re.search(r"\b(?:order|add|make it|quantity)\s+(\d+)\b", message, re.I)
     requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
     results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
     for dish in results:
