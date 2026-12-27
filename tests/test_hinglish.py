@@ -7,7 +7,7 @@ class HinglishNormalizationTests(unittest.TestCase):
     def test_basic_food_request(self):
         self.assertEqual(
             normalize_hinglish_message("Mujhe paneer chahiye"),
-            "i want paneer want",
+            "paneer",
         )
 
     def test_allergen_and_spice_constraints(self):
