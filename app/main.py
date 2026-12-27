@@ -460,16 +460,16 @@ async def genie_chat_stream(payload: dict):
         result = await genie_chat(payload)
         calls = int(result.get("mcp_tool_calls", 0))
         if calls:
-            yield "event: tool\\ndata: " + json.dumps({"name": "search_restaurants", "status": "complete"}) + "\\n\\n"
+            yield "event: tool\ndata: " + json.dumps({"name": "search_restaurants", "status": "complete"}) + "\n\n"
             for _ in range(max(0, calls - 1)):
-                yield "event: tool\\ndata: " + json.dumps({"name": "get_menu", "status": "complete"}) + "\\n\\n"
+                yield "event: tool\ndata: " + json.dumps({"name": "get_menu", "status": "complete"}) + "\n\n"
         reply = str(result.get("reply", ""))
         for start in range(0, len(reply), 24):
-            yield "event: token\\ndata: " + json.dumps({"text": reply[start:start + 24]}) + "\\n\\n"
+            yield "event: token\ndata: " + json.dumps({"text": reply[start:start + 24]}) + "\n\n"
             await asyncio.sleep(0.025)
         payload_out = {k: v for k, v in result.items() if k != "reply"}
-        yield "event: result\\ndata: " + json.dumps(payload_out, ensure_ascii=False) + "\\n\\n"
-        yield "event: done\\ndata: {}\\n\\n"
+        yield "event: result\ndata: " + json.dumps(payload_out, ensure_ascii=False) + "\n\n"
+        yield "event: done\ndata: {}\n\n"
 
     return StreamingResponse(events(), media_type="text/event-stream",
                              headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
@@ -489,14 +489,14 @@ async def stream_order_status(order_id: int, request: Request):
                 row = conn.execute("SELECT status FROM orders WHERE id = ? AND user_id = ?",
                                    (order_id, request.state.user_id)).fetchone()
                 if not row:
-                    yield "event: error\\ndata: " + json.dumps({"message": "Order not found"}) + "\\n\\n"
+                    yield "event: error\ndata: " + json.dumps({"message": "Order not found"}) + "\n\n"
                     return
                 status = row["status"]
                 if status in stages and status != "DELIVERED":
                     status = stages[stages.index(status) + 1]
                     conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
                     conn.commit()
-                yield "event: status\\ndata: " + json.dumps({"order_id": order_id, "status": status}) + "\\n\\n"
+                yield "event: status\ndata: " + json.dumps({"order_id": order_id, "status": status}) + "\n\n"
                 if status in ("DELIVERED", "CANCELLED"):
                     return
             finally:
@@ -622,7 +622,7 @@ def signup(account: AccountSignup):
     import json
     import re
     email = account.email.strip().lower()
-    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(status_code=422, detail="Enter a valid email address")
     conn = get_db()
     try:
