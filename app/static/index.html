@@ -162,6 +162,7 @@ async function initUser(){
 
 window.lastSearchResults = window.lastSearchResults || [];
 window.pendingCartQuantity = null;
+window.conversationHistory = window.conversationHistory || [];
 
 async function send(){
  const input=document.getElementById('msg');
@@ -169,6 +170,8 @@ async function send(){
  const message=input.value.trim();
  if(!message)return;
  input.value='';
+ const recentHistory=window.conversationHistory.slice(-8);
+ window.conversationHistory.push({role:'user',content:message});
  const quantityEdit=message.match(/(?:make it|change it to|set quantity to)\s*(\d+)/i);
  if(quantityEdit && window.lastSearchResults.length){
   const quantity=Number(quantityEdit[1]);
@@ -195,7 +198,7 @@ async function send(){
   const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
   const response=await fetch('/api/chat/stream',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message,city:profile.city||'Delhi',profile,language:document.getElementById('language').value})
+   body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value})
   });
   if(!response.ok)throw new Error('Search failed');
   chat.replaceChildren();
@@ -217,6 +220,8 @@ async function send(){
     if(event==='result')data=item;
    }
   }
+  window.conversationHistory.push({role:'assistant',content:reply.textContent});
+  window.conversationHistory=window.conversationHistory.slice(-12);
   window.lastSearchResults=data.results||[];
   (window.lastSearchResults).forEach(d=>{
    const card=document.createElement('div'); card.className='dish';
