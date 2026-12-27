@@ -548,19 +548,35 @@ async def genie_chat(payload: dict):
         return {"reply": "What dish or cuisine would you prefer?", "results": [],
                 "needs_clarification": True}
 
-    conn = get_db()
-    try:
-        rows = conn.execute("""
-            SELECT d.*, r.name AS restaurant_name, r.city AS restaurant_city,
-                   r.cuisine AS restaurant_cuisine,
-                   r.is_open AS restaurant_is_open, r.rating AS restaurant_rating
-            FROM dishes d JOIN restaurants r ON d.restaurant_id = r.id
-            WHERE LOWER(r.city) = LOWER(?)
-              AND LOWER(CAST(r.is_open AS TEXT)) IN ('1', 'true', 'yes', 'open')
-        """, (city,)).fetchall()
-        results = []
-        for row in rows:
-            dish = dict(row)
+    from app.agent import run_tool
+    search_query = terms[0] if terms else ""
+    restaurants = await run_tool(
+        "search_restaurants", {"city": city, "query": search_query}
+    )
+    if not isinstance(restaurants, list):
+        return {"reply": "Restaurant search is temporarily unavailable.",
+                "results": [], "needs_clarification": True}
+    rows = []
+    mcp_tool_calls = 1
+    for restaurant in restaurants[:40]:
+        if str(restaurant.get("is_open")).lower() not in ("1", "true", "yes", "open"):
+            continue
+        menu = await run_tool("get_menu", {"restaurant_id": restaurant["id"]})
+        mcp_tool_calls += 1
+        if not isinstance(menu, list):
+            continue
+        for item in menu:
+            dish_row = dict(item)
+            dish_row["restaurant_name"] = restaurant.get("name", "")
+            dish_row["restaurant_city"] = restaurant.get("city", "")
+            dish_row["restaurant_cuisine"] = restaurant.get("cuisine", "")
+            dish_row["restaurant_is_open"] = restaurant.get("is_open")
+            dish_row["restaurant_rating"] = restaurant.get("rating")
+            rows.append(dish_row)
+
+    results = []
+    for row in rows:
+        dish = dict(row)
             veg = norm(dish.get("veg_type", ""))
             if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain"):
                 continue
@@ -601,7 +617,8 @@ async def genie_chat(payload: dict):
         high_value = any(int(x.get("estimated_total") or 0) > 2000 for x in results[:20])
         return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
                 "results": results[:20], "needs_confirmation_before_order": True,
-                "requires_high_value_confirmation": high_value}
+                "requires_high_value_confirmation": high_value,
+                "mcp_tool_calls": mcp_tool_calls}
     finally:
         conn.close()
 
