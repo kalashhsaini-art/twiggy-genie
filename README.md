@@ -105,3 +105,5 @@ The challenge token endpoint accepts exactly the profile fields diet (veg, jain,
 Not implemented: hosted-LLM reasoning, full arbitrary multi-turn dish substitutions, speech output, group-order share links, and weather-based suggestions. The current Genie is deterministic. Live hosting, public incognito verification, and external MCP-client certification must be completed in the deployment environment.
 
 AI usage log: ChatGPT assisted with code review, implementation, debugging, tests, and documentation. No hosted LLM API is invoked by the deterministic Genie or evaluation path.
+
+Additional UI features: shareable group-order links (friends can add dishes; the owner merges the group into their cart), time-of-day meal suggestions at /api/suggestions, optional browser speech input and speech output, and live SSE order tracking. Browser speech support varies by browser.
