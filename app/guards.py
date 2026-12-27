@@ -33,6 +33,38 @@ def norm(value):
     return re.sub(r"[^a-z]", "", str(value or "").lower())
 
 
+_ALLERGEN_GROUPS = {
+    "peanut": {"peanut", "peanuts", "groundnut", "groundnuts"},
+    "tree_nut": {"tree nut", "tree nuts", "almond", "almonds", "cashew", "cashews",
+                 "walnut", "walnuts", "pistachio", "pistachios", "pecan", "pecans",
+                 "hazelnut", "hazelnuts", "macadamia", "brazil nut", "brazil nuts"},
+    "milk": {"milk", "dairy", "lactose", "casein", "whey", "butter", "cheese",
+             "cream", "yogurt", "yoghurt", "ghee", "paneer"},
+    "egg": {"egg", "eggs", "albumin", "mayonnaise", "mayo"},
+    "wheat_gluten": {"wheat", "gluten", "barley", "rye", "semolina", "suji", "rava"},
+    "soy": {"soy", "soya", "soybean", "soybeans", "tofu"},
+    "shellfish": {"shellfish", "prawn", "prawns", "shrimp", "crab", "lobster", "crayfish"},
+    "fish": {"fish", "anchovy", "anchovies", "tuna", "salmon", "cod"},
+    "sesame": {"sesame", "sesame seed", "sesame seeds", "til"},
+}
+
+
+def expanded_allergens(value):
+    raw = words(value)
+    normalized = {re.sub(r"[_-]+", " ", item).strip() for item in raw}
+    expanded = set(normalized)
+    for canonical, aliases in _ALLERGEN_GROUPS.items():
+        group = {re.sub(r"[_-]+", " ", item) for item in aliases}
+        if normalized.intersection(group) or canonical.replace("_", " ") in normalized:
+            expanded.update(group)
+            expanded.add(canonical.replace("_", " "))
+    return expanded
+
+
+def allergen_conflicts(user_value, dish_value):
+    return expanded_allergens(user_value).intersection(expanded_allergens(dish_value))
+
+
 def check_dishes(conn, user_id, dish_ids):
     """Raise an HTTP error when a dish conflicts with a user's diet or allergens."""
     user = conn.execute(
@@ -44,7 +76,7 @@ def check_dishes(conn, user_id, dish_ids):
         raise HTTPException(status_code=404, detail="User not found")
 
     diet = norm(user["diet"])
-    user_allergens = words(user["allergens"])
+    user_allergens = expanded_allergens(user["allergens"])
 
     for dish_id in dish_ids:
         dish = conn.execute(
@@ -69,7 +101,7 @@ def check_dishes(conn, user_id, dish_ids):
         else:
             allowed = veg in ("veg", "vegetarian", "vegan", "jain")
 
-        dish_allergens = words(dish["allergens"])
+        dish_allergens = expanded_allergens(dish["allergens"])
         conflicts = user_allergens.intersection(dish_allergens)
 
         if conflicts or not allowed:
