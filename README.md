@@ -102,7 +102,9 @@ Implemented: FastAPI commerce API; dataset seeding; authenticated Streamable HTT
 
 The challenge token endpoint accepts exactly the profile fields diet (veg, jain, eggetarian, nonveg), allergens, city and budget, creates a fresh user, and returns {"token":"..."}. Use Authorization: Bearer <token> for MCP requests. Example: POST /api/eval/token with JSON {"diet":"veg","allergens":["peanut"],"city":"Delhi","budget":500}.
 
-Not implemented: hosted-LLM reasoning, full arbitrary multi-turn dish substitutions, speech output, group-order share links, and weather-based suggestions. The current Genie is deterministic. Live hosting, public incognito verification, and external MCP-client certification must be completed in the deployment environment.
+Conversation handling: the deterministic Genie carries recent user turns, resolves explicit dish substitutions (for example, replacing one named dish with another), and preserves the previous dish intent when the user adds short budget, preparation-time, dietary, or allergen constraints. This is bounded rule-based context handling, not open-ended LLM reasoning.
+
+Still requiring external setup or validation: hosted-LLM integration (requires a provider and secret key), live hosting and public incognito verification, external MCP-client certification, full Git-history secret scanning, and confirmation that the repository creation date satisfies the challenge unlock condition.
 
 AI usage log: ChatGPT assisted with code review, implementation, debugging, tests, and documentation. No hosted LLM API is invoked by the deterministic Genie or evaluation path.
 
