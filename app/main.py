@@ -582,32 +582,32 @@ async def genie_chat(payload: dict):
         if requested_cuisine and requested_cuisine not in str(dish.get("restaurant_cuisine", "")).lower():
             continue
         veg = norm(dish.get("veg_type", ""))
-            if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain"):
+        if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain"):
+            continue
+        if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian"):
+            continue
+        if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg"):
+            continue
+        if diet == "jain" and not bool(dish.get("jain_friendly")):
+            continue
+        if diet == "vegan":
+            # Dataset labels do not certify vegan suitability; require an explicit vegan label.
+            if veg != "vegan":
                 continue
-            if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian"):
-                continue
-            if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg"):
-                continue
-            if diet == "jain" and not bool(dish.get("jain_friendly")):
-                continue
-            if diet == "vegan":
-                # Dataset labels do not certify vegan suitability; require an explicit vegan label.
-                if veg != "vegan":
-                    continue
-            dish_allergens = words(dish.get("allergens"))
-            if allergens.intersection(dish_allergens):
-                continue
-            if budget is not None and int(dish.get("price") or 0) > budget:
-                continue
-            if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
-                continue
-            searchable = " ".join(str(dish.get(k, "")) for k in
-                                  ("name", "restaurant_name", "restaurant_cuisine"))
-            if terms and not any(term in searchable.lower() for term in terms):
-                continue
-            if "spicy" in message.lower() and int(dish.get("spice_level") or 0) < 3:
-                continue
-            results.append(dish)
+        dish_allergens = words(dish.get("allergens"))
+        if allergens.intersection(dish_allergens):
+            continue
+        if budget is not None and int(dish.get("price") or 0) > budget:
+            continue
+        if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
+            continue
+        searchable = " ".join(str(dish.get(k, "")) for k in
+                              ("name", "restaurant_name", "restaurant_cuisine"))
+        if terms and not any(term in searchable.lower() for term in terms):
+            continue
+        if "spicy" in message.lower() and int(dish.get("spice_level") or 0) < 3:
+            continue
+        results.append(dish)
 
         quantity_match = re.search(r"\b(\d+)\b", message)
         requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
