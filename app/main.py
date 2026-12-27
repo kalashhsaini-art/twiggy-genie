@@ -514,7 +514,7 @@ async def genie_chat(payload: dict):
     diet = norm(profile.get("diet", "any"))
     allergens = words(profile.get("allergens", []))
     budget = profile.get("budget")
-    budget_match = re.search(r"under\\s*(?:₹|rs\\.?\\s*)?(\\d+)", message, re.I)
+    budget_match = re.search(r"under\s*(?:₹|rs\.?\s*)?(\d+)", message, re.I)
     if budget_match:
         budget = int(budget_match.group(1))
     if budget is not None:
@@ -522,7 +522,7 @@ async def genie_chat(payload: dict):
             budget = max(0, int(budget))
         except (TypeError, ValueError):
             budget = None
-    time_match = re.search(r"(?:within|in)\\s*(\\d+)\\s*(?:minutes?|mins?)", message, re.I)
+    time_match = re.search(r"(?:within|in)\s*(\d+)\s*(?:minutes?|mins?)", message, re.I)
     max_prep = int(time_match.group(1)) if time_match else None
 
     generic = {"something", "anything", "nice", "good", "food", "please", "order",
@@ -538,7 +538,7 @@ async def genie_chat(payload: dict):
                "cuisine", "under", "budget", "arrive", "arrives", "fast"}
     terms = [x.lower() for x in re.findall(r"[a-zA-Z]+", message)
              if x.lower() not in generic and len(x) > 2]
-    follow_up_only = bool(re.match(r"^(make it|make that|change it|same|that|two|it)\\b", message, re.I))
+    follow_up_only = bool(re.match(r"^(make it|make that|change it|same|that|two|it)\b", message, re.I))
     has_broad_preference = any(x in message.lower() for x in
                                ("spicy", "light", "lunch", "dinner", "breakfast",
                                 "vegetarian", "jain", "vegan", "chinese", "indian",
@@ -577,7 +577,11 @@ async def genie_chat(payload: dict):
     results = []
     for row in rows:
         dish = dict(row)
-            veg = norm(dish.get("veg_type", ""))
+        cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
+        requested_cuisine = next((c for c in cuisine_filters if c in message.lower()), None)
+        if requested_cuisine and requested_cuisine not in str(dish.get("restaurant_cuisine", "")).lower():
+            continue
+        veg = norm(dish.get("veg_type", ""))
             if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain"):
                 continue
             if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian"):
@@ -605,7 +609,7 @@ async def genie_chat(payload: dict):
                 continue
             results.append(dish)
 
-        quantity_match = re.search(r"\\b(\\d+)\\b", message)
+        quantity_match = re.search(r"\b(\d+)\b", message)
         requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
         results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
         for dish in results:
