@@ -673,10 +673,10 @@ def eval_token(profile: EvalProfile | None = None):
             )
         """)
         cursor = conn.execute(
-            """INSERT INTO users (name, city, diet, budget, allergens)
-               VALUES (?, ?, ?, ?, ?)""",
+            """INSERT INTO users (name, city, diet, budget, allergens, address)
+               VALUES (?, ?, ?, ?, ?, ?)""",
             ("Twiggy User", profile.city, profile.diet, profile.budget,
-             json.dumps(profile.allergens))
+             json.dumps(profile.allergens), profile.address)
         )
         user_id = cursor.lastrowid
         token = secrets.token_urlsafe(32)
