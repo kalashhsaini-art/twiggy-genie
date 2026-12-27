@@ -1,4 +1,6 @@
 import math
+import time
+from typing import Literal
 from fastapi.responses import JSONResponse
 from fastapi import Request
 import uuid
@@ -26,7 +28,7 @@ app = FastAPI(title="Twiggy Genie API")
 async def verify_bearer_token(request, call_next):
     path = request.url.path
 
-    if path.startswith("/cart/") or path.startswith("/orders/"):
+    if path.startswith("/cart/") or path.startswith("/orders/") or path == "/api/me" or path.startswith("/api/preferences/"):
         auth = request.headers.get("Authorization", "")
 
         if not auth.startswith("Bearer "):
@@ -334,9 +336,9 @@ def preview_order(user_id: int, request: Request):
     confirmation_id = str(uuid.uuid4())
 
     conn.execute("""
-        INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot)
-        VALUES (?, ?, ?, ?)
-    """, (user_id, confirmation_id, total, cart_snapshot))
+        INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot, expires_at)
+        VALUES (?, ?, ?, ?, ?)
+    """, (user_id, confirmation_id, total, cart_snapshot, time.time() + 600))
 
     conn.commit()
     conn.close()
@@ -364,6 +366,11 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     if preview["user_id"] != request.state.user_id:
         conn.close()
         raise HTTPException(status_code=403, detail="Access denied")
+    if not preview["expires_at"] or time.time() >= float(preview["expires_at"]):
+        conn.execute("DELETE FROM order_previews WHERE confirmation_id = ?", (confirmation_id,))
+        conn.commit()
+        conn.close()
+        raise HTTPException(status_code=400, detail="Confirmation expired. Preview the order again.")
 
     user_id = preview["user_id"]
     validate_user_cart(conn, user_id)
@@ -507,10 +514,9 @@ def cancel_order(order_id: int, request: Request):
 
 
 class EvalProfile(BaseModel):
-    name: str = "Twiggy User"
-    city: str = "Delhi"
-    diet: str = "any"
-    allergens: list[str] = []
+    city: str = Field(min_length=1, max_length=100)
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"]
+    allergens: list[str] = Field(default_factory=list)
     budget: int = Field(default=500, ge=0)
 
 
@@ -519,7 +525,8 @@ def eval_token(profile: EvalProfile | None = None):
     import secrets
     import json
 
-    profile = profile or EvalProfile()
+    if profile is None:
+        raise HTTPException(status_code=422, detail="A profile is required")
     conn = get_db()
     try:
         conn.execute("""
@@ -531,7 +538,7 @@ def eval_token(profile: EvalProfile | None = None):
         cursor = conn.execute(
             """INSERT INTO users (name, city, diet, budget, allergens)
                VALUES (?, ?, ?, ?, ?)""",
-            (profile.name, profile.city, profile.diet, profile.budget,
+            ("Twiggy User", profile.city, profile.diet, profile.budget,
              json.dumps(profile.allergens))
         )
         user_id = cursor.lastrowid
@@ -541,7 +548,36 @@ def eval_token(profile: EvalProfile | None = None):
             (token, user_id)
         )
         conn.commit()
-        return {"user_id": user_id, "access_token": token, "token_type": "Bearer"}
+        return {"token": token}
+    finally:
+        conn.close()
+
+
+@app.get("/api/me")
+def current_user(request: Request):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, name, city, diet, budget, allergens FROM users WHERE id = ?",
+                           (request.state.user_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="User not found")
+        return dict(row)
+    finally:
+        conn.close()
+
+
+@app.get("/api/preferences/usual")
+def usual_order(request: Request):
+    conn = get_db()
+    try:
+        row = conn.execute("""
+            SELECT oi.dish_id, d.name, COUNT(*) AS order_count
+            FROM orders o JOIN order_items oi ON oi.order_id = o.id
+            JOIN dishes d ON d.id = oi.dish_id
+            WHERE o.user_id = ? AND o.status != 'CANCELLED'
+            GROUP BY oi.dish_id, d.name ORDER BY order_count DESC, d.name LIMIT 1
+        """, (request.state.user_id,)).fetchone()
+        return dict(row) if row else {"message": "No previous orders yet."}
     finally:
         conn.close()
 
