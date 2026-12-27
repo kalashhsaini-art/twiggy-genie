@@ -149,6 +149,9 @@ def preview_order(user_id: int) -> dict:
         if any(str(x["is_open"]).lower() not in ("1", "true", "yes", "open") for x in items):
             return {"error": "Restaurant is closed. Remove its dishes before ordering."}
         total = sum(int(x["subtotal"]) for x in items)
+        user = conn.execute("SELECT budget FROM users WHERE id = ?", (uid,)).fetchone()
+        if user and user["budget"] is not None and total > int(user["budget"]):
+            return {"error": "Order exceeds the user's saved budget."}
         confirmation_id = str(uuid.uuid4())
         conn.execute(
             """INSERT INTO order_previews (user_id, confirmation_id, total)
@@ -194,6 +197,9 @@ def place_order(confirmation_id: str, high_value_confirmed: bool = False) -> dic
         total = sum(int(x["price"]) * int(x["quantity"]) for x in items)
         if total != int(preview["total"]):
             return {"error": "Cart changed after preview. Create a new preview."}
+        user = conn.execute("SELECT budget FROM users WHERE id = ?", (uid,)).fetchone()
+        if user and user["budget"] is not None and total > int(user["budget"]):
+            return {"error": "Order exceeds the user's saved budget."}
         if total > 2000 and not high_value_confirmed:
             return {
                 "error": "Order exceeds ₹2,000. Explicit high-value confirmation is required.",
