@@ -225,6 +225,14 @@ def add_to_cart(item: CartItem, request: Request):
         raise HTTPException(status_code=404, detail="User or dish not found")
 
     validate_dish_for_user(conn, item.user_id, item.dish_id)
+    restaurant = conn.execute(
+        """SELECT r.is_open FROM restaurants r
+           JOIN dishes d ON d.restaurant_id = r.id WHERE d.id = ?""",
+        (item.dish_id,)
+    ).fetchone()
+    if not restaurant or str(restaurant["is_open"]).lower() not in ("1", "true", "yes", "open"):
+        conn.close()
+        raise HTTPException(status_code=400, detail="Restaurant is closed or unavailable")
 
     conn.execute(
         "INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
@@ -298,7 +306,7 @@ def preview_order(user_id: int, request: Request):
 
 
 @app.post("/orders/place")
-def place_order(confirmation_id: str, request: Request, delivery_lat: float | None = None, delivery_lng: float | None = None):
+def place_order(confirmation_id: str, request: Request, delivery_lat: float | None = None, delivery_lng: float | None = None, high_value_confirmed: bool = False):
     conn = get_db()
     preview = conn.execute(
         "SELECT * FROM order_previews WHERE confirmation_id = ?",
@@ -326,6 +334,18 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     if not items:
         conn.close()
         raise HTTPException(status_code=400, detail="Cart is empty")
+
+    current_total = sum(int(item["price"]) * int(item["quantity"]) for item in items)
+    user = conn.execute("SELECT budget FROM users WHERE id = ?", (user_id,)).fetchone()
+    if user and user["budget"] is not None and current_total > int(user["budget"]):
+        conn.close()
+        raise HTTPException(status_code=400, detail="Order exceeds the user's saved budget. Update the cart or budget before ordering.")
+    if current_total != int(preview["total"]):
+        conn.close()
+        raise HTTPException(status_code=400, detail="Cart changed after preview. Preview the order again.")
+    if current_total > 2000 and not high_value_confirmed:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Order exceeds ₹2,000. Explicit confirmation is required.")
 
     # CLOSED_RESTAURANT_GUARD
     closed_restaurants = conn.execute(
@@ -453,6 +473,7 @@ class EvalProfile(BaseModel):
 @app.post("/api/eval/token")
 def eval_token(profile: EvalProfile | None = None):
     import secrets
+    import json
 
     profile = profile or EvalProfile()
     conn = get_db()
