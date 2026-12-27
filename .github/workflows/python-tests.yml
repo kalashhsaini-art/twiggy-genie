@@ -26,3 +26,18 @@ jobs:
         run: python -c "from app.main import app; print(app.title)"
       - name: Run unit tests
         run: python -m unittest discover -s tests -p "test_*.py" -v
+      - name: Seed challenge dataset
+        run: python import_data.py
+      - name: Start Commerce API
+        run: |
+          nohup uvicorn app.main:app --host 127.0.0.1 --port 8001 > /tmp/twiggy-api.log 2>&1 &
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8001/ > /dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          cat /tmp/twiggy-api.log
+          exit 1
+      - name: Evaluate all 40 challenge intents
+        run: python tests/evaluate.py
