@@ -130,34 +130,53 @@ function startVoice(){
  recognition.start();
 }
 
-async function initUser(){
- try{
-  const profile={
-   city:document.getElementById('profileCity').value.trim()||'Delhi',
-   address:document.getElementById('profileAddress').value.trim(),
-   diet:document.getElementById('profileDiet').value,
-   allergens:document.getElementById('profileAllergens').value.split(',').map(x=>x.trim()).filter(Boolean),
-   budget:Number(document.getElementById('profileBudget').value||500)
-  };
-  const response=await fetch('/api/eval/token',{
-   method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify(profile)
-  });
-  const data=await response.json();
-  if(!response.ok)throw new Error(JSON.stringify(data));
-  accessToken=data.token;
-  localStorage.setItem('twiggy_access_token',accessToken);
-  const meResponse=await fetch('/api/me',{headers:{'Authorization':'Bearer '+accessToken}});
-  const me=await meResponse.json();
-  if(!meResponse.ok)throw new Error(JSON.stringify(me));
-  userId=me.id;
-  localStorage.setItem('twiggy_user_id',userId);
-  profile.address=document.getElementById('profileAddress').value.trim();
-  localStorage.setItem('twiggy_profile',JSON.stringify(profile));
-  loadCart();
- }catch(e){
-  document.getElementById('cartItems').textContent='Authentication failed: '+e.message;
+function saveAuth(token, me, profile){
+ accessToken=token; userId=me.id;
+ localStorage.setItem('twiggy_access_token',token);
+ localStorage.setItem('twiggy_user_id',String(me.id));
+ localStorage.setItem('twiggy_profile',JSON.stringify(profile));
+ loadCart();
+}
+function showAuthPanel(profile){
+ const box=document.getElementById('cartItems'); box.replaceChildren();
+ const heading=document.createElement('h3'); heading.textContent='Sign in or create an account';
+ const name=document.createElement('input'); name.placeholder='Name (new account only)';
+ const email=document.createElement('input'); email.type='email'; email.placeholder='Email';
+ const password=document.createElement('input'); password.type='password'; password.placeholder='Password (8+ characters)';
+ const status=document.createElement('p');
+ async function submit(mode){
+  status.textContent=mode==='signup'?'Creating account…':'Signing in…';
+  const body=mode==='signup'?{name:name.value.trim(),email:email.value.trim(),password:password.value,city:profile.city,address:profile.address,diet:profile.diet,allergens:profile.allergens,budget:profile.budget}:{email:email.value.trim(),password:password.value};
+  try{
+   const response=await fetch(mode==='signup'?'/auth/signup':'/auth/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+   const data=await response.json(); if(!response.ok)throw new Error(data.detail||'Authentication failed');
+   const meResponse=await fetch('/api/me',{headers:{'Authorization':'Bearer '+data.token}});
+   const me=await meResponse.json(); if(!meResponse.ok)throw new Error(me.detail||'Could not load profile');
+   profile.city=me.city; profile.address=me.address||''; profile.diet=me.diet; profile.budget=me.budget;
+   profile.allergens=Array.isArray(me.allergens)?me.allergens:JSON.parse(me.allergens||'[]');
+   saveAuth(data.token,me,profile); box.textContent='Signed in successfully.';
+  }catch(e){status.textContent=e.message;}
  }
+ const login=document.createElement('button'); login.textContent='Sign in'; login.onclick=()=>submit('login');
+ const signup=document.createElement('button'); signup.textContent='Create account'; signup.onclick=()=>submit('signup');
+ box.append(heading,name,email,password,login,signup,status);
+}
+async function initUser(){
+ const profile={city:document.getElementById('profileCity').value.trim()||'Delhi',address:document.getElementById('profileAddress').value.trim(),diet:document.getElementById('profileDiet').value,allergens:document.getElementById('profileAllergens').value.split(',').map(x=>x.trim()).filter(Boolean),budget:Number(document.getElementById('profileBudget').value||500)};
+ try{
+  if(accessToken){
+   const existing=await fetch('/api/me',{headers:{'Authorization':'Bearer '+accessToken}});
+   if(existing.ok){saveAuth(accessToken,await existing.json(),profile);return;}
+  }
+  const response=await fetch('/api/eval/token',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(profile)});
+  if(response.ok){
+   const data=await response.json(); const meResponse=await fetch('/api/me',{headers:{'Authorization':'Bearer '+data.token}});
+   const me=await meResponse.json(); if(!meResponse.ok)throw new Error(me.detail||'Could not load profile');
+   saveAuth(data.token,me,profile); return;
+  }
+  if(response.status===404){showAuthPanel(profile);return;}
+  const error=await response.json(); throw new Error(error.detail||'Authentication failed');
+ }catch(e){document.getElementById('cartItems').textContent='Authentication failed: '+e.message;}
 }
 
 window.lastSearchResults = window.lastSearchResults || [];
@@ -198,7 +217,7 @@ async function send(){
   const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
   const response=await fetch('/api/chat/stream',{
    method:'POST',headers:{'Content-Type':'application/json'},
-   body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value})
+   body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value,mcp_token:accessToken})
   });
   if(!response.ok)throw new Error('Search failed');
   chat.replaceChildren();

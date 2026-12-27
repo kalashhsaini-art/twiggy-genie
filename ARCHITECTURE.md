@@ -28,7 +28,7 @@ Restaurant names, descriptions, menu text, and dataset fields are untrusted cont
 
 ## Authentication and evaluation
 
-`POST /api/eval/token` creates a fresh user and bearer token. Its JSON body accepts `name`, `city`, `diet`, `allergens`, and `budget`. The endpoint is intended for the challenge evaluator and local development; disable or protect it before public production deployment.
+`POST /api/eval/token` creates a fresh user and bearer token. Its JSON body accepts `city`, `diet`, `allergens`, `budget`, and optional `address`. The endpoint is intended for the challenge evaluator and local development; disable or protect it before public production deployment.
 
 ## Known integration boundary
 
@@ -39,11 +39,11 @@ The included browser experience uses deterministic API-side filtering and explic
 
 The users table also stores email, salted PBKDF2 password hash, delivery address, allergens and budget. Email/password signup and login issue bearer tokens. The order_previews table stores a canonical cart snapshot and an expiry timestamp; confirmation IDs expire after 10 minutes and are single-use.
 
-The API exposes /api/chat/stream for SSE chat tokens and tool trace events, /orders/stream/{order_id} for server-pushed order lifecycle updates, and /api/preferences/usual for a simple most-frequently-ordered dish lookup. Browser speech input uses the Web Speech API when supported. The current agent is deterministic and does not invoke a hosted LLM.
+The API exposes /api/chat/stream for SSE chat tokens and tool trace events, /orders/stream/{order_id} for server-pushed order lifecycle updates, and /api/preferences/usual for a simple most-frequently-ordered dish lookup. Browser speech input uses the Web Speech API when supported. The default agent is deterministic; optional hosted-LLM search-phrase refinement is supported when configured.
 
 ## Known remaining scope
 
-Hosted-LLM reasoning and weather-based recommendations are not implemented. The deterministic Genie supports bounded multi-turn follow-ups and dish substitutions; group-order share links and browser speech input/output are implemented. A public production deployment and external MCP-client certification still require environment-level setup and verification.
+Open-ended hosted-LLM reasoning is not implemented; an optional hosted model can only refine the search phrase. Weather-aware and time-of-day suggestions are implemented. The deterministic Genie supports bounded multi-turn follow-ups and dish substitutions; group-order share links and browser speech input/output are implemented. A public production deployment and external MCP-client certification still require environment-level setup and verification.
 
 Group orders use expiring share tokens. Friends can submit menu item IDs as guests; each item is checked against the owner's diet/allergen profile, and only the owner can merge the group into their cart. The API also provides time-of-day meal suggestions. Browser speech input/output depends on native Web Speech API support.
 
@@ -64,8 +64,9 @@ flowchart TD
     API --> DB[(SQLite commerce data)]
     MCP --> DB
     Seeder[Dataset importer] --> DB
-    API -->|shared MCP handlers| ToolLogic[Restaurant and order tools]
-    MCP --> ToolLogic
+    API -->|FastMCP client calls| MCPRegistry[Shared MCP tool registry]
+    MCP --> MCPRegistry
+    MCPRegistry --> ToolLogic[Restaurant and order tools]
     ToolLogic --> DB
 ```
 

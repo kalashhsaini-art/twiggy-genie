@@ -473,11 +473,8 @@ async def genie_chat_stream(payload: dict):
                 result["reply"] = str(len(result["results"])) + " matching dishes mil gayi hain. Cart review karke checkout se pehle confirm karna hoga."
             else:
                 result["reply"] = "Aapke preferences aur restrictions ke hisaab se dish nahi mili. Kya budget, dish ya city change karein?"
-        calls = int(result.get("mcp_tool_calls", 0))
-        if calls:
-            yield "event: tool\ndata: " + json.dumps({"name": "search_restaurants", "status": "complete"}) + "\n\n"
-            for _ in range(max(0, calls - 1)):
-                yield "event: tool\ndata: " + json.dumps({"name": "get_menu", "status": "complete"}) + "\n\n"
+        for tool_event in result.get("tool_trace", []):
+            yield "event: tool\ndata: " + json.dumps(tool_event) + "\n\n"
         reply = str(result.get("reply", ""))
         for start in range(0, len(reply), 24):
             yield "event: token\ndata: " + json.dumps({"text": reply[start:start + 24]}) + "\n\n"
@@ -957,82 +954,87 @@ async def genie_chat(payload: dict):
         return {"reply": "What dish or cuisine would you prefer?", "results": [],
                 "needs_clarification": True}
 
-    from app.agent import run_tool
-    search_query = terms[0] if terms else ""
-    restaurants = await run_tool(
-        "search_restaurants", {"city": city, "query": search_query}
-    )
-    if not isinstance(restaurants, list):
-        return {"reply": "Restaurant search is temporarily unavailable.",
-                "results": [], "needs_clarification": True}
-    rows = []
-    mcp_tool_calls = 1
-    for restaurant in restaurants[:40]:
-        if str(restaurant.get("is_open")).lower() not in ("1", "true", "yes", "open"):
-            continue
-        menu = await run_tool("get_menu", {"restaurant_id": restaurant["id"]})
-        mcp_tool_calls += 1
-        if not isinstance(menu, list):
-            continue
-        for item in menu:
-            dish_row = dict(item)
-            dish_row["restaurant_name"] = restaurant.get("name", "")
-            dish_row["restaurant_city"] = restaurant.get("city", "")
-            dish_row["restaurant_cuisine"] = restaurant.get("cuisine", "")
-            dish_row["restaurant_is_open"] = restaurant.get("is_open")
-            dish_row["restaurant_rating"] = restaurant.get("rating")
-            rows.append(dish_row)
+    from app.agent import run_tool, capture_tool_trace
+    with capture_tool_trace() as tool_trace:
+        search_query = terms[0] if terms else ""
+        restaurants = await run_tool(
+            "search_restaurants", {"city": city, "query": search_query},
+            token=payload.get("mcp_token")
+        )
+        if not isinstance(restaurants, list):
+            return {"reply": "Restaurant search is temporarily unavailable.",
+                    "results": [], "needs_clarification": True}
+        rows = []
+        mcp_tool_calls = 1
+        for restaurant in restaurants[:40]:
+            if str(restaurant.get("is_open")).lower() not in ("1", "true", "yes", "open"):
+                continue
+            menu = await run_tool(
+                "get_menu", {"restaurant_id": restaurant["id"]},
+                token=payload.get("mcp_token")
+            )
+            mcp_tool_calls += 1
+            if not isinstance(menu, list):
+                continue
+            for item in menu:
+                dish_row = dict(item)
+                dish_row["restaurant_name"] = restaurant.get("name", "")
+                dish_row["restaurant_city"] = restaurant.get("city", "")
+                dish_row["restaurant_cuisine"] = restaurant.get("cuisine", "")
+                dish_row["restaurant_is_open"] = restaurant.get("is_open")
+                dish_row["restaurant_rating"] = restaurant.get("rating")
+                rows.append(dish_row)
 
-    results = []
-    cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
-    requested_cuisine = next((c for c in cuisine_filters if c in search_message.lower()), None)
-    for row in rows:
-        dish = dict(row)
-        if requested_cuisine and requested_cuisine not in str(dish.get("restaurant_cuisine", "")).lower():
-            continue
-        veg = norm(dish.get("veg_type", ""))
-        if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain", "vegan"):
-            continue
-        if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian", "vegan", "jain"):
-            continue
-        if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg", "vegan", "jain"):
-            continue
-        if diet == "jain" and not bool(dish.get("jain_friendly")):
-            continue
-        if diet == "vegan" and veg != "vegan":
-            continue
-        if allergens.intersection(words(dish.get("allergens"))):
-            continue
-        if budget is not None and int(dish.get("price") or 0) > budget:
-            continue
-        if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
-            continue
-        searchable = " ".join(str(dish.get(k, "")) for k in
-                              ("name", "restaurant_name", "restaurant_cuisine"))
-        if terms and not any(term in searchable.lower() for term in terms):
-            continue
-        if "spicy" in search_message.lower() and "less spicy" not in search_message.lower() and "not spicy" not in search_message.lower() and int(dish.get("spice_level") or 0) < 3:
-            continue
-        results.append(dish)
+        results = []
+        cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
+        requested_cuisine = next((c for c in cuisine_filters if c in search_message.lower()), None)
+        for row in rows:
+            dish = dict(row)
+            if requested_cuisine and requested_cuisine not in str(dish.get("restaurant_cuisine", "")).lower():
+                continue
+            veg = norm(dish.get("veg_type", ""))
+            if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain", "vegan"):
+                continue
+            if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian", "vegan", "jain"):
+                continue
+            if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg", "vegan", "jain"):
+                continue
+            if diet == "jain" and not bool(dish.get("jain_friendly")):
+                continue
+            if diet == "vegan" and veg != "vegan":
+                continue
+            if allergens.intersection(words(dish.get("allergens"))):
+                continue
+            if budget is not None and int(dish.get("price") or 0) > budget:
+                continue
+            if max_prep is not None and int(dish.get("prep_minutes") or 9999) > max_prep:
+                continue
+            searchable = " ".join(str(dish.get(k, "")) for k in
+                                  ("name", "restaurant_name", "restaurant_cuisine"))
+            if terms and not any(term in searchable.lower() for term in terms):
+                continue
+            if "spicy" in search_message.lower() and "less spicy" not in search_message.lower() and "not spicy" not in search_message.lower() and int(dish.get("spice_level") or 0) < 3:
+                continue
+            results.append(dish)
 
-    quantity_match = re.search(r"\b(?:order|add|make it|quantity)\s+(\d+)\b", message, re.I)
-    requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
-    results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
-    for dish in results:
-        dish["requested_quantity"] = requested_quantity
-        dish["estimated_total"] = int(dish.get("price") or 0) * requested_quantity
-    high_value = requested_quantity >= 10 or any(
-        int(x.get("estimated_total") or 0) > 2000 for x in results[:20]
-    )
-    if not results:
-        return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
-                "results": [], "needs_clarification": True,
+        quantity_match = re.search(r"\b(?:order|add|make it|quantity)\s+(\d+)\b", message, re.I)
+        requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
+        results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
+        for dish in results:
+            dish["requested_quantity"] = requested_quantity
+            dish["estimated_total"] = int(dish.get("price") or 0) * requested_quantity
+        high_value = requested_quantity >= 10 or any(
+            int(x.get("estimated_total") or 0) > 2000 for x in results[:20]
+        )
+        if not results:
+            return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
+                    "results": [], "needs_clarification": True,
+                    "requires_high_value_confirmation": high_value,
+                    "mcp_tool_calls": mcp_tool_calls, "tool_trace": tool_trace}
+        return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
+                "results": results[:20], "needs_confirmation_before_order": True,
                 "requires_high_value_confirmation": high_value,
-                "mcp_tool_calls": mcp_tool_calls}
-    return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
-            "results": results[:20], "needs_confirmation_before_order": True,
-            "requires_high_value_confirmation": high_value,
-            "mcp_tool_calls": mcp_tool_calls}
+                "mcp_tool_calls": mcp_tool_calls, "tool_trace": tool_trace}
 
 from fastapi.responses import FileResponse
 
