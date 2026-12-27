@@ -33,7 +33,7 @@ async def verify_bearer_token(request, call_next):
     protected_path = (
         path.startswith("/cart/") or path.startswith("/orders/")
         or path.startswith("/users/") or path == "/api/me"
-        or path.startswith("/api/preferences/") or path.startswith("/api/mcp/") or path == "/groups"
+        or path.startswith("/api/preferences/") or path == "/groups"
         or (path.startswith("/groups/") and path.endswith("/merge"))
     )
     optional_chat_auth = path in ("/api/chat", "/api/chat/stream")
@@ -483,28 +483,6 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
         "status": "PLACED",
         "message": "Order placed successfully"
     }
-
-
-@app.post("/api/mcp/{tool_name}")
-async def genie_mcp_tool(tool_name: str, payload: dict, request: Request):
-    """Route authenticated Genie cart actions through the same MCP tool server."""
-    allowed = {
-        "add_to_cart", "update_cart_item", "remove_from_cart",
-        "view_cart", "preview_order", "place_order", "cancel_order",
-    }
-    if tool_name not in allowed:
-        raise HTTPException(status_code=404, detail="Unknown Genie MCP tool")
-    authorization = request.headers.get("Authorization", "")
-    if not authorization.startswith("Bearer "):
-        raise HTTPException(status_code=401, detail="Bearer token required")
-    arguments = dict(payload or {})
-    if tool_name != "place_order":
-        arguments["user_id"] = int(request.state.user_id)
-    from app.agent import run_tool
-    result = await run_tool(tool_name, arguments, token=authorization[7:].strip())
-    if isinstance(result, dict) and result.get("error"):
-        raise HTTPException(status_code=400, detail=result["error"])
-    return result
 
 
 @app.post("/api/chat/stream")
