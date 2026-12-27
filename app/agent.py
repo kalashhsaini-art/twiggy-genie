@@ -21,7 +21,10 @@ async def run_tool(tool_name: str, arguments: dict):
             text = getattr(item, "text", None)
             if text:
                 try:
-                    return json.loads(text)
+                    parsed = json.loads(text)
+                    if isinstance(parsed, dict) and set(parsed) == {"result"}:
+                        return parsed["result"]
+                    return parsed
                 except (json.JSONDecodeError, TypeError):
                     return {"result": text}
 
