@@ -1186,6 +1186,11 @@ from fastapi.responses import FileResponse
 def genie_ui():
     return FileResponse("app/static/index.html")
 
+
+@app.get("/static/twiggy-genie-mascot.webp")
+def twiggy_genie_logo():
+    return FileResponse("app/static/twiggy-genie-mascot.webp", media_type="image/webp")
+
 @app.get("/menu")
 def get_menu():
     conn = get_db()
