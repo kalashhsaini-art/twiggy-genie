@@ -19,6 +19,7 @@ def calculate_travel_minutes(lat1, lng1, lat2, lng2):
     da = math.radians(lat2-lat1)
     dl = math.radians(lng2-lng1)
     a = math.sin(da/2)**2 + math.cos(a1)*math.cos(a2)*math.sin(dl/2)**2
+    a = min(1.0, max(0.0, a))
     distance = 2*radius*math.asin(math.sqrt(a))
     return math.ceil(distance*2)
 
@@ -29,11 +30,15 @@ app = FastAPI(title="Twiggy Genie API")
 async def verify_bearer_token(request, call_next):
     path = request.url.path
 
-    if (path.startswith("/cart/") or path.startswith("/orders/") or path == "/api/me"
-            or path.startswith("/api/preferences/") or path == "/groups"
-            or (path.startswith("/groups/") and path.endswith("/merge"))):
-        auth = request.headers.get("Authorization", "")
-
+    protected_path = (
+        path.startswith("/cart/") or path.startswith("/orders/")
+        or path.startswith("/users/") or path == "/api/me"
+        or path.startswith("/api/preferences/") or path == "/groups"
+        or (path.startswith("/groups/") and path.endswith("/merge"))
+    )
+    optional_chat_auth = path in ("/api/chat", "/api/chat/stream")
+    auth = request.headers.get("Authorization", "")
+    if protected_path or (optional_chat_auth and auth.startswith("Bearer ")):
         if not auth.startswith("Bearer "):
             return JSONResponse(
                 status_code=401,
@@ -121,17 +126,21 @@ def register(user: User):
 
 
 @app.get("/users/{user_id}")
-def get_user(user_id: int):
+def get_user(user_id: int, request: Request):
+    if user_id != request.state.user_id:
+        raise HTTPException(status_code=403, detail="Access denied")
     conn = get_db()
-    user = conn.execute(
-        "SELECT * FROM users WHERE id = ?", (user_id,)
-    ).fetchone()
-    conn.close()
-
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    return dict(user)
+    try:
+        user = conn.execute(
+            """SELECT id, name, city, diet, budget, allergens, address, email
+               FROM users WHERE id = ?""",
+            (user_id,)
+        ).fetchone()
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+        return dict(user)
+    finally:
+        conn.close()
 
 
 @app.get("/restaurants")
@@ -361,6 +370,12 @@ def preview_order(user_id: int, request: Request):
 
 @app.post("/orders/place")
 def place_order(confirmation_id: str, request: Request, delivery_lat: float | None = None, delivery_lng: float | None = None, high_value_confirmed: bool = False):
+    if (delivery_lat is None) != (delivery_lng is None):
+        raise HTTPException(status_code=422, detail="Provide both delivery_lat and delivery_lng.")
+    if delivery_lat is not None and not -90 <= delivery_lat <= 90:
+        raise HTTPException(status_code=422, detail="delivery_lat must be between -90 and 90.")
+    if delivery_lng is not None and not -180 <= delivery_lng <= 180:
+        raise HTTPException(status_code=422, detail="delivery_lng must be between -180 and 180.")
     conn = get_db()
     preview = conn.execute(
         "SELECT * FROM order_previews WHERE confirmation_id = ?",
@@ -428,10 +443,17 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     """, (user_id, preview["total"], "PLACED", confirmation_id))
 
     delivery_eta_minutes = None
+    delivery_eta_note = "Share your delivery location to include estimated travel time."
     if delivery_lat is not None and delivery_lng is not None:
         eta_rows = conn.execute("SELECT d.prep_minutes, r.lat, r.lng FROM cart c JOIN dishes d ON c.dish_id=d.id JOIN restaurants r ON d.restaurant_id=r.id WHERE c.user_id=?", (user_id,)).fetchall()
         if eta_rows:
-            delivery_eta_minutes = max(int(x[0]) + calculate_travel_minutes(float(x[1]), float(x[2]), delivery_lat, delivery_lng) for x in eta_rows)
+            delivery_eta_minutes = max(
+                int(x[0]) + calculate_travel_minutes(
+                    float(x[1]), float(x[2]), delivery_lat, delivery_lng
+                )
+                for x in eta_rows
+            )
+            delivery_eta_note = "Estimated preparation plus straight-line travel time; not live traffic."
     order_id = cursor.lastrowid
 
     for item in items:
@@ -453,19 +475,20 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     return {
         "order_id": order_id,
         "delivery_eta_minutes": delivery_eta_minutes,
+        "delivery_eta_note": delivery_eta_note,
         "status": "PLACED",
         "message": "Order placed successfully"
     }
 
 
 @app.post("/api/chat/stream")
-async def genie_chat_stream(payload: dict):
+async def genie_chat_stream(payload: dict, request: Request):
     import asyncio
     import json
     from fastapi.responses import StreamingResponse
 
     async def events():
-        result = await genie_chat(payload)
+        result = await genie_chat(payload, request)
         if str(payload.get("language", "en")).lower() == "hinglish":
             if result.get("needs_clarification"):
                 result["reply"] = "Aap kis dish ya cuisine ko prefer karenge? Thoda aur bata dijiye."
@@ -834,7 +857,8 @@ def merge_group_order(share_token: str, request: Request):
 @app.get("/api/suggestions")
 def time_based_suggestions():
     from datetime import datetime
-    hour = datetime.now().hour
+    from zoneinfo import ZoneInfo
+    hour = datetime.now(ZoneInfo("Asia/Kolkata")).hour
     if 5 <= hour < 11:
         meal = "breakfast"
         ideas = ["idli", "dosa", "paratha", "poha"]
@@ -896,7 +920,7 @@ def resolve_conversation_message(message: str, history: list) -> str:
 
 
 @app.post("/api/chat")
-async def genie_chat(payload: dict):
+async def genie_chat(payload: dict, request: Request):
     import json
     import re
     from app.guards import words, norm
@@ -905,6 +929,44 @@ async def genie_chat(payload: dict):
     history = payload.get("history") if isinstance(payload.get("history"), list) else []
     search_message = resolve_conversation_message(message, history)
     profile = payload.get("profile") or {}
+    authenticated_user_id = getattr(request.state, "user_id", None)
+    usual_preference = None
+    if authenticated_user_id is not None:
+        conn = get_db()
+        try:
+            saved = conn.execute(
+                "SELECT city, diet, budget, allergens FROM users WHERE id = ?",
+                (authenticated_user_id,)
+            ).fetchone()
+            if saved:
+                profile = dict(saved)
+                usual = conn.execute("""
+                    SELECT oi.dish_id, d.name, COUNT(*) AS order_count
+                    FROM orders o
+                    JOIN order_items oi ON oi.order_id = o.id
+                    JOIN dishes d ON d.id = oi.dish_id
+                    WHERE o.user_id = ? AND o.status != 'CANCELLED'
+                    GROUP BY oi.dish_id, d.name
+                    ORDER BY order_count DESC, d.name LIMIT 1
+                """, (authenticated_user_id,)).fetchone()
+                if usual:
+                    usual_preference = dict(usual)
+        finally:
+            conn.close()
+
+    wants_usual = bool(re.search(
+        r"\b(?:my\s+)?(?:usual|regular order|usual order|order again|same as before)\b",
+        message, re.I
+    ))
+    if wants_usual:
+        if authenticated_user_id is None:
+            return {"reply": "Sign in so I can use your previous orders.", "results": [],
+                    "needs_clarification": True}
+        if not usual_preference:
+            return {"reply": "I don't have a previous completed order to use as your usual yet.",
+                    "results": [], "needs_clarification": True}
+        search_message = str(usual_preference["name"])
+
     city = str(profile.get("city") or payload.get("city") or "Delhi").strip()
     diet = norm(profile.get("diet", "any"))
     if re.search(r"\bjain\b", search_message, re.I):
@@ -954,9 +1016,17 @@ async def genie_chat(payload: dict):
         return {"reply": "What dish or cuisine would you prefer?", "results": [],
                 "needs_clarification": True}
 
-    from app.agent import run_tool, capture_tool_trace
+    from app.agent import run_tool, capture_tool_trace, refine_search_query
+    refined_query = await refine_search_query(search_message)
+    if refined_query:
+        refined_terms = [
+            x.lower() for x in re.findall(r"[a-zA-Z]+", refined_query)
+            if x.lower() not in generic and len(x) > 2
+        ]
+        if refined_terms:
+            terms = refined_terms
     with capture_tool_trace() as tool_trace:
-        search_query = terms[0] if terms else ""
+        search_query = refined_query or (terms[0] if terms else "")
         restaurants = await run_tool(
             "search_restaurants", {"city": city, "query": search_query},
             token=payload.get("mcp_token")
@@ -1030,10 +1100,15 @@ async def genie_chat(payload: dict):
             return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
                     "results": [], "needs_clarification": True,
                     "requires_high_value_confirmation": high_value,
+                    "preference_memory": usual_preference,
                     "mcp_tool_calls": mcp_tool_calls, "tool_trace": tool_trace}
-        return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
+        reply = f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout."
+        if usual_preference:
+            reply = f"Your most ordered dish is {usual_preference['name']}. " + reply
+        return {"reply": reply,
                 "results": results[:20], "needs_confirmation_before_order": True,
                 "requires_high_value_confirmation": high_value,
+                "preference_memory": usual_preference,
                 "mcp_tool_calls": mcp_tool_calls, "tool_trace": tool_trace}
 
 from fastapi.responses import FileResponse
