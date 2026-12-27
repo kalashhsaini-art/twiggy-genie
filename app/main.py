@@ -888,13 +888,13 @@ async def genie_chat(payload: dict):
     profile = payload.get("profile") or {}
     city = str(profile.get("city") or payload.get("city") or "Delhi").strip()
     diet = norm(profile.get("diet", "any"))
-    if re.search(r"\bjain\b", message, re.I):
+    if re.search(r"\bjain\b", search_message, re.I):
         diet = "jain"
-    elif re.search(r"\b(?:eggetarian|egg)\b", message, re.I):
+    elif re.search(r"\b(?:eggetarian|egg)\b", search_message, re.I):
         diet = "eggetarian"
-    elif re.search(r"\b(?:non.?veg|chicken|mutton|fish)\b", message, re.I):
+    elif re.search(r"\b(?:non.?veg|chicken|mutton|fish)\b", search_message, re.I):
         diet = "nonveg"
-    elif re.search(r"\b(?:vegetarian|veg)\b", message, re.I):
+    elif re.search(r"\b(?:vegetarian|veg)\b", search_message, re.I):
         diet = "veg"
     allergens = words(profile.get("allergens", []))
     avoid_match = re.search(r"\b(?:no|without|allergic to)\s+([a-z ,]+)", message, re.I)
