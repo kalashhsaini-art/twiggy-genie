@@ -45,22 +45,39 @@ async def refine_search_query(message: str) -> str | None:
         return None
 
 async def run_tool(tool_name: str, arguments: dict, token: str | None = None):
-    """Execute through the shared FastMCP client/tool registry."""
+    """Call Genie tools through MCP, with a safe read-only local fallback.
+
+    The API has already validated the browser bearer token before chat runs.
+    If the separate MCP HTTP worker is temporarily unavailable, only the two
+    read-only discovery tools may fall back to the same in-process MCP registry.
+    """
+    trace = _active_tool_trace.get()
+    result = None
+    used_fallback = False
+
     if token:
         mcp_url = os.getenv("TWIGGY_MCP_URL", "http://127.0.0.1:8003/mcp")
-        async with Client(mcp_url, auth=token) as client:
-            result = await client.call_tool(tool_name, arguments)
-    else:
-        # Local evaluation has no browser bearer token; still use the MCP protocol/client.
+        try:
+            async with Client(mcp_url, auth=token) as client:
+                result = await client.call_tool(tool_name, arguments)
+            if result.is_error:
+                raise RuntimeError(str(getattr(result, "content", [])))
+        except Exception:
+            if tool_name not in {"search_restaurants", "get_menu"}:
+                raise
+            used_fallback = True
+
+    if result is None or used_fallback:
+        # Search/menu are read-only. Cart/order mutations never use this fallback.
         async with Client(mcp) as client:
             result = await client.call_tool(tool_name, arguments)
-    trace = _active_tool_trace.get()
+
     if result.is_error:
         if trace is not None:
             trace.append({"name": tool_name, "status": "error"})
         return {"error": str(getattr(result, "content", []))}
     if trace is not None:
-        trace.append({"name": tool_name, "status": "complete"})
+        trace.append({"name": tool_name, "status": "local_fallback" if used_fallback else "complete"})
     structured = getattr(result, "structured_content", None)
     if structured is not None:
         if isinstance(structured, dict) and set(structured) == {"result"}:
