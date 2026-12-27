@@ -1,0 +1,14 @@
+.git
+.github
+.venv
+venv
+__pycache__
+.pytest_cache
+.coverage
+*.pyc
+*.log
+*.db
+*.bak
+.env
+runtime
+evaluation-results.json
