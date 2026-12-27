@@ -1,13 +1,13 @@
 import json
 from fastmcp import Client
-from app.mcp.server import get_menu, mcp, search_restaurants
+from app.mcp.server import get_menu_impl, mcp, search_restaurants_impl
 
 
 async def run_tool(tool_name: str, arguments: dict):
     # The web agent and remote MCP endpoint share these exact registered handlers.
     local_tools = {
-        "search_restaurants": search_restaurants,
-        "get_menu": get_menu,
+        "search_restaurants": search_restaurants_impl,
+        "get_menu": get_menu_impl,
     }
     if tool_name in local_tools:
         return local_tools[tool_name](**arguments)
