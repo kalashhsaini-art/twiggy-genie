@@ -43,7 +43,7 @@ The API exposes /api/chat/stream for SSE chat tokens and tool trace events, /ord
 
 ## Known remaining scope
 
-Full LLM-powered multi-turn substitutions, speech synthesis, group-order share links, and weather-based recommendations are not implemented. Production hosting and external MCP-client certification require environment-level setup and verification.
+Hosted-LLM reasoning and weather-based recommendations are not implemented. The deterministic Genie supports bounded multi-turn follow-ups and dish substitutions; group-order share links and browser speech input/output are implemented. A public production deployment and external MCP-client certification still require environment-level setup and verification.
 
 Group orders use expiring share tokens. Friends can submit menu item IDs as guests; each item is checked against the owner's diet/allergen profile, and only the owner can merge the group into their cart. The API also provides time-of-day meal suggestions. Browser speech input/output depends on native Web Speech API support.
 
