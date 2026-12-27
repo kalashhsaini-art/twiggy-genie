@@ -98,7 +98,7 @@ async function send(){
  const message=input.value.trim();
  if(!message)return;
  input.value='';
- const quantityEdit=message.match(/(?:make it|change it to|set quantity to)\\s*(\\d+)/i);
+ const quantityEdit=message.match(/(?:make it|change it to|set quantity to)\s*(\d+)/i);
  if(quantityEdit && window.lastSearchResults.length){
   const quantity=Number(quantityEdit[1]);
   if(window.lastSearchResults.length===1){
