@@ -242,10 +242,29 @@ function startVoice(){
 
 function saveAuth(token, me, profile){
  accessToken=token; userId=me.id;
+ profile=profile||{};
+ profile.city=me.city||profile.city||'Delhi';
+ profile.address=me.address||profile.address||'';
+ profile.diet=me.diet||profile.diet||'veg';
+ profile.budget=Number(me.budget??profile.budget??500);
+ try{profile.allergens=Array.isArray(me.allergens)?me.allergens:JSON.parse(me.allergens||JSON.stringify(profile.allergens||[]));}
+ catch(e){profile.allergens=[];}
+ document.getElementById('profileCity').value=profile.city;
+ document.getElementById('profileAddress').value=profile.address;
+ document.getElementById('profileDiet').value=profile.diet;
+ document.getElementById('profileBudget').value=profile.budget;
+ document.getElementById('profileAllergens').value=profile.allergens.join(', ');
  localStorage.setItem('twiggy_access_token',token);
  localStorage.setItem('twiggy_user_id',String(me.id));
  localStorage.setItem('twiggy_profile',JSON.stringify(profile));
  loadCart();
+}
+function handleExpiredSession(){
+ const profile=JSON.parse(localStorage.getItem('twiggy_profile')||'{}');
+ localStorage.removeItem('twiggy_access_token');
+ localStorage.removeItem('twiggy_user_id');
+ accessToken=null; userId=null;
+ showAuthPanel(profile);
 }
 function showAuthPanel(profile){
  setActiveTab('orders');
@@ -330,6 +349,11 @@ async function send(){
    method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
    body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value,mcp_token:accessToken})
   });
+  if(response.status===401){
+   handleExpiredSession();
+   chat.textContent='Your session expired. Please sign in again under Cart & Orders.';
+   return;
+  }
   if(!response.ok){const errorText=await response.text();throw new Error('Search failed ('+response.status+'): '+errorText.slice(0,500));}
   chat.replaceChildren();
   const trace=document.createElement('small'); trace.textContent='Tool trace: '; chat.appendChild(trace);
