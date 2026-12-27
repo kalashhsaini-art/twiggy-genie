@@ -450,6 +450,63 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     }
 
 
+@app.post("/api/chat/stream")
+async def genie_chat_stream(payload: dict):
+    import asyncio
+    import json
+    from fastapi.responses import StreamingResponse
+
+    async def events():
+        result = await genie_chat(payload)
+        calls = int(result.get("mcp_tool_calls", 0))
+        if calls:
+            yield "event: tool\\ndata: " + json.dumps({"name": "search_restaurants", "status": "complete"}) + "\\n\\n"
+            for _ in range(max(0, calls - 1)):
+                yield "event: tool\\ndata: " + json.dumps({"name": "get_menu", "status": "complete"}) + "\\n\\n"
+        reply = str(result.get("reply", ""))
+        for start in range(0, len(reply), 24):
+            yield "event: token\\ndata: " + json.dumps({"text": reply[start:start + 24]}) + "\\n\\n"
+            await asyncio.sleep(0.025)
+        payload_out = {k: v for k, v in result.items() if k != "reply"}
+        yield "event: result\\ndata: " + json.dumps(payload_out, ensure_ascii=False) + "\\n\\n"
+        yield "event: done\\ndata: {}\\n\\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/orders/stream/{order_id}")
+async def stream_order_status(order_id: int, request: Request):
+    import asyncio
+    import json
+    from fastapi.responses import StreamingResponse
+
+    async def events():
+        stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+        for _ in range(len(stages)):
+            conn = get_db()
+            try:
+                row = conn.execute("SELECT status FROM orders WHERE id = ? AND user_id = ?",
+                                   (order_id, request.state.user_id)).fetchone()
+                if not row:
+                    yield "event: error\\ndata: " + json.dumps({"message": "Order not found"}) + "\\n\\n"
+                    return
+                status = row["status"]
+                if status in stages and status != "DELIVERED":
+                    status = stages[stages.index(status) + 1]
+                    conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
+                    conn.commit()
+                yield "event: status\\ndata: " + json.dumps({"order_id": order_id, "status": status}) + "\\n\\n"
+                if status in ("DELIVERED", "CANCELLED"):
+                    return
+            finally:
+                conn.close()
+            await asyncio.sleep(3)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @app.get("/orders/track/{order_id}")
 def track_order(order_id: int, request: Request):
     conn = get_db()
@@ -518,6 +575,84 @@ class EvalProfile(BaseModel):
     diet: Literal["veg", "jain", "eggetarian", "nonveg"]
     allergens: list[str] = Field(default_factory=list)
     budget: int = Field(default=500, ge=0)
+
+
+class AccountSignup(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+    city: str = Field(min_length=1, max_length=100)
+    address: str = Field(default="", max_length=300)
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
+    allergens: list[str] = Field(default_factory=list)
+    budget: int = Field(default=500, ge=0)
+
+
+class AccountLogin(BaseModel):
+    email: str
+    password: str
+
+
+def _password_digest(password: str, salt: bytes | None = None) -> str:
+    import hashlib
+    import secrets
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 240000)
+    return salt.hex() + "$" + digest.hex()
+
+
+def _password_matches(password: str, stored: str) -> bool:
+    import hmac
+    try:
+        salt_hex, digest_hex = stored.split("$", 1)
+        return hmac.compare_digest(_password_digest(password, bytes.fromhex(salt_hex)).split("$", 1)[1], digest_hex)
+    except (ValueError, TypeError):
+        return False
+
+
+def _issue_user_token(conn, user_id: int) -> str:
+    import secrets
+    token = secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO auth_tokens (token, user_id) VALUES (?, ?)", (token, user_id))
+    return token
+
+
+@app.post("/auth/signup")
+def signup(account: AccountSignup):
+    import json
+    import re
+    email = account.email.strip().lower()
+    if not re.fullmatch(r"[^@\\s]+@[^@\\s]+\\.[^@\\s]+", email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address")
+    conn = get_db()
+    try:
+        if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+            raise HTTPException(status_code=409, detail="An account with this email already exists")
+        cursor = conn.execute("""INSERT INTO users
+            (name, city, diet, budget, allergens, address, email, password_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (account.name, account.city, account.diet, account.budget,
+             json.dumps(account.allergens), account.address, email, _password_digest(account.password)))
+        token = _issue_user_token(conn, cursor.lastrowid)
+        conn.commit()
+        return {"token": token}
+    finally:
+        conn.close()
+
+
+@app.post("/auth/login")
+def login(account: AccountLogin):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, password_hash FROM users WHERE email = ?",
+                           (account.email.strip().lower(),)).fetchone()
+        if not row or not row["password_hash"] or not _password_matches(account.password, row["password_hash"]):
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        token = _issue_user_token(conn, row["id"])
+        conn.commit()
+        return {"token": token}
+    finally:
+        conn.close()
 
 
 @app.post("/api/eval/token")
