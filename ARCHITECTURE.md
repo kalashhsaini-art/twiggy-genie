@@ -46,3 +46,8 @@ The API exposes /api/chat/stream for SSE chat tokens and tool trace events, /ord
 Full LLM-powered multi-turn substitutions, speech synthesis, group-order share links, and weather-based recommendations are not implemented. Production hosting and external MCP-client certification require environment-level setup and verification.
 
 Group orders use expiring share tokens. Friends can submit menu item IDs as guests; each item is checked against the owner's diet/allergen profile, and only the owner can merge the group into their cart. The API also provides time-of-day meal suggestions. Browser speech input/output depends on native Web Speech API support.
+
+
+## Container deployment
+
+The Docker image starts the FastAPI service and the authenticated FastMCP Streamable HTTP service in the same container. The API listens on port 8001 (or the configured PORT); MCP listens on port 8003. A persistent volume is mounted at /var/lib/twiggy and the legacy relative database path resolves to that volume. The startup script imports the supplied dataset and initializes application tables before starting both services. The /health endpoint is used by container health checks. Public deployments should set TWIGGY_DISABLE_EVAL_TOKEN=1 so the challenge-only token-creation endpoint cannot mint anonymous accounts.
