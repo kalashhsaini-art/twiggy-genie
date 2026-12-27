@@ -544,9 +544,19 @@ async def genie_chat(payload: dict):
             dish = dict(row)
             veg_type = str(dish.get("veg_type", "")).lower()
 
-            if diet == "veg" and veg_type not in ("veg", "vegetarian"):
+            veg_type = veg_type.strip().lower().replace("_", "-")
+            if diet in ("veg", "vegetarian") and veg_type not in ("veg", "vegetarian"):
                 continue
-            if diet in ("non-veg", "nonveg") and veg_type not in ("non-veg", "nonveg", "non veg"):
+            if diet in ("non-veg", "nonveg", "non vegetarian", "nonvegetarian") and veg_type not in ("non-veg", "nonveg", "non veg"):
+                continue
+            if diet in ("egg", "eggetarian") and veg_type not in ("veg", "vegetarian", "egg", "eggetarian"):
+                continue
+            if diet == "jain" and (
+                veg_type not in ("veg", "vegetarian")
+                or not bool(dish.get("jain_friendly"))
+            ):
+                continue
+            if diet == "vegan" and veg_type != "vegan":
                 continue
 
             raw_allergens = dish.get("allergens") or []
@@ -554,10 +564,10 @@ async def genie_chat(payload: dict):
                 try:
                     raw_allergens = json.loads(raw_allergens)
                 except (ValueError, TypeError):
-                    raw_allergens = [raw_allergens]
+                    raw_allergens = raw_allergens.replace(";", ",").split(",")
 
-            dish_allergens = [str(a).lower() for a in raw_allergens]
-            if any(a in allergen for a in allergens for allergen in dish_allergens):
+            dish_allergens = {str(a).strip().lower() for a in raw_allergens if str(a).strip()}
+            if set(allergens).intersection(dish_allergens):
                 continue
 
             results.append(dish)
