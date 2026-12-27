@@ -46,6 +46,20 @@ jobs:
             cat /tmp/twiggy-api.log
             exit 1
           }
+      - name: Build deployment Docker image
+        run: docker build --tag twiggy-genie:ci .
+      - name: Smoke-test container API and MCP services
+        run: |
+          docker run -d --name twiggy-genie-smoke -p 18001:8001 -p 18003:8003 -e TWIGGY_DISABLE_EVAL_TOKEN=1 twiggy-genie:ci
+          cleanup() { docker logs twiggy-genie-smoke || true; docker rm -f twiggy-genie-smoke || true; }
+          trap cleanup EXIT
+          for attempt in $(seq 1 45); do
+            if curl --fail --silent http://127.0.0.1:18001/health > /dev/null; then break; fi
+            sleep 2
+          done
+          curl --fail --silent http://127.0.0.1:8001/health
+          status=$(curl --silent --output /dev/null --write-out '%{http_code}' http://127.0.0.1:18003/mcp)
+          test "$status" = "401"
       - name: Upload evaluation report
         if: always()
         uses: actions/upload-artifact@v4

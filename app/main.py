@@ -1,3 +1,4 @@
+import os
 import math
 import time
 from typing import Literal
@@ -94,6 +95,11 @@ def validate_user_cart(conn, user_id):
 
     for item in items:
         validate_dish_for_user(conn, user_id, item["dish_id"])
+
+
+@app.get("/health")
+def health():
+    return {"status": "ok"}
 
 
 @app.get("/")
@@ -667,6 +673,8 @@ def login(account: AccountLogin):
 
 @app.post("/api/eval/token")
 def eval_token(profile: EvalProfile | None = None):
+    if os.getenv("TWIGGY_DISABLE_EVAL_TOKEN", "0").strip().lower() in ("1", "true", "yes", "on"):
+        raise HTTPException(status_code=404, detail="Not found")
     import secrets
     import json
 

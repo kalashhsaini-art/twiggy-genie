@@ -109,3 +109,24 @@ Still requiring external setup or validation: hosted-LLM integration (requires a
 AI usage log: ChatGPT assisted with code review, implementation, debugging, tests, and documentation. No hosted LLM API is invoked by the deterministic Genie or evaluation path.
 
 Additional UI features: shareable group-order links (friends can add dishes; the owner merges the group into their cart), time-of-day meal suggestions at /api/suggestions, optional browser speech input and speech output, and live SSE order tracking. Browser speech support varies by browser.
+
+
+## Docker deployment
+
+The API and authenticated Streamable HTTP MCP service can run together in one container with a persistent SQLite volume.
+
+```bash
+cp .env.example .env
+docker compose up --build -d
+```
+
+- Web UI: `http://localhost:8001/ui`
+- API health: `http://localhost:8001/health`
+- API docs: `http://localhost:8001/docs`
+- MCP Streamable HTTP: `http://localhost:8003/mcp`
+
+Docker Compose persists the database in the `twiggy-data` volume. Back it up before replacing or deleting the volume. Configure both exposed ports at your host/firewall. The MCP endpoint requires the same bearer token as the API.
+
+**Public deployment safety:** `TWIGGY_DISABLE_EVAL_TOKEN=1` disables the challenge-only `POST /api/eval/token` route. Keep it enabled on public deployments. Set it to `0` only for isolated challenge evaluation/local testing. Create normal users through `/auth/signup` instead. Do not publish `.env` or real credentials.
+
+This Docker setup is a self-hostable deployment package, not proof that the project has been deployed to a public hosting provider. A persistent volume is required because the app uses SQLite.

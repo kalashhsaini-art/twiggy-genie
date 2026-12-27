@@ -1,6 +1,7 @@
 import json
 import secrets
 import unittest
+from unittest.mock import patch
 
 from fastapi.testclient import TestClient
 
@@ -21,6 +22,21 @@ class AuthenticationContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(set(response.json()), {"token"})
         self.assertTrue(response.json()["token"])
+
+    def test_eval_token_can_be_disabled_for_public_deployment(self):
+        with patch.dict("os.environ", {"TWIGGY_DISABLE_EVAL_TOKEN": "1"}):
+            response = self.client.post("/api/eval/token", json={
+                "diet": "veg",
+                "allergens": [],
+                "city": "Delhi",
+                "budget": 500,
+            })
+        self.assertEqual(response.status_code, 404)
+
+    def test_health_endpoint(self):
+        response = self.client.get("/health")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
 
     def test_eval_token_rejects_unsupported_diet(self):
         response = self.client.post("/api/eval/token", json={

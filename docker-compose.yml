@@ -1,0 +1,22 @@
+services:
+  twiggy-genie:
+    build: .
+    container_name: twiggy-genie
+    restart: unless-stopped
+    environment:
+      PORT: "8001"
+      TWIGGY_DISABLE_EVAL_TOKEN: "${TWIGGY_DISABLE_EVAL_TOKEN:-1}"
+    ports:
+      - "${API_PORT:-8001}:8001"
+      - "${MCP_PORT:-8003}:8003"
+    volumes:
+      - twiggy-data:/var/lib/twiggy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=3)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+volumes:
+  twiggy-data:
