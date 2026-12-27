@@ -87,7 +87,8 @@ def create_order_tables():
             user_id INTEGER,
             total INTEGER,
             status TEXT DEFAULT 'PLACED',
-            confirmation_id TEXT UNIQUE
+            confirmation_id TEXT UNIQUE,
+            delivery_eta_minutes INTEGER
         )
     """)
     conn.execute("""
@@ -102,6 +103,8 @@ def create_order_tables():
     columns = [row["name"] for row in conn.execute("PRAGMA table_info(orders)").fetchall()]
     if "confirmation_id" not in columns:
         conn.execute("ALTER TABLE orders ADD COLUMN confirmation_id TEXT")
+    if "delivery_eta_minutes" not in columns:
+        conn.execute("ALTER TABLE orders ADD COLUMN delivery_eta_minutes INTEGER")
     conn.commit()
     conn.close()
 
