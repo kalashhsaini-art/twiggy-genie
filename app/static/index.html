@@ -31,7 +31,7 @@ main>p{color:var(--muted)}
 main>label{display:inline-flex;flex-direction:column;gap:6px;vertical-align:top;margin:8px 12px 8px 0;color:#526158;font-size:12px;font-weight:750;min-width:min(190px,100%)}
 input,select{font:inherit;color:var(--ink);background:#fff;border:1px solid #dfe5dc;border-radius:11px;padding:12px 14px;min-height:45px;outline:none;transition:border-color .18s,box-shadow .18s}
 input:focus,select:focus{border-color:#6da9d0;box-shadow:0 0 0 3px #dceeff}
-main>input,#msg,#dishSearch{max-width:100%;width:min(390px,100%);margin:6px 8px 6px 0}
+main>input,#msg{max-width:100%;width:min(390px,100%);margin:6px 8px 6px 0}
 button{font:inherit;font-size:13px;font-weight:750;letter-spacing:.005em;padding:11px 16px;margin:5px 6px 5px 0;border:1px solid transparent;border-radius:11px;background:linear-gradient(135deg,#2e79a8,#205b83);color:white;cursor:pointer;box-shadow:0 4px 10px #245f8525;transition:transform .16s,background .16s,box-shadow .16s}
 button:hover{background:linear-gradient(135deg,#24648f,#174968);transform:translateY(-1px);box-shadow:0 8px 18px #245f8530}
 button:active{transform:translateY(0)}
@@ -72,12 +72,12 @@ small{color:var(--muted)}
 #homePanel>h2:first-child{margin-top:0}
 #profilePanel>h2:first-child{margin-top:0}
 #ordersPanel #cart{margin-top:0}
-@media(max-width:650px){.app-nav{top:4px}.app-nav .nav-tab{padding:10px 6px;font-size:12px}.header-note{display:flex;font-size:9px;letter-spacing:.09em}.header-note .byline{font-size:9px}.menu-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.menu-controls input{grid-column:1/-1;width:100%;min-width:0}.menu-controls select{width:100%;min-width:0}.menu-controls button{grid-column:1/-1}}
+@media(max-width:650px){.app-nav{top:4px}.app-nav .nav-tab{padding:10px 6px;font-size:12px}.header-note{display:flex;font-size:9px;letter-spacing:.09em}.header-note .byline{font-size:9px}.menu-controls{display:grid;grid-template-columns:1fr 1fr;gap:8px}.menu-controls select{width:100%;min-width:0}.menu-controls button{grid-column:1/-1}}
 
 .advanced-options{margin:16px 0;padding:13px 15px;border:1px solid var(--line);border-radius:14px;background:#f6fbff}
 .advanced-options summary{cursor:pointer;font-weight:750;color:var(--green);font-size:14px}
 .advanced-options[open] summary{margin-bottom:12px}
-.menu-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:10px 0 14px}.menu-controls input{flex:1 1 190px;min-width:150px;margin:0}.menu-controls select{flex:1 1 145px;min-width:135px;margin:0}.menu-controls button{margin:0;white-space:nowrap}
+.menu-controls{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:10px 0 14px}.menu-controls select{flex:1 1 145px;min-width:135px;margin:0}.menu-controls button{margin:0;white-space:nowrap}
 .profile-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 20px;max-width:760px;margin:22px 0}
 .profile-form label{display:flex;flex-direction:column;gap:8px;color:#526158;font-size:13px;font-weight:750;min-width:0}
 .profile-form input,.profile-form select{width:100%;min-height:50px;border-radius:13px;padding:13px 15px}
@@ -157,7 +157,6 @@ small{color:var(--muted)}
 <details class="advanced-options"><summary>Browse full menu & filters</summary>
 <div class="menu-controls">
 <button onclick="showMenu(null, 'All Dishes')">View All Dishes</button>
-<input id="dishSearch" placeholder="Search dishes..." oninput="filterDishes(this.value)">
 <select id="cuisineFilter" onchange="filterCuisine(this.value)">
 <option value="">All Cuisines</option>
 <option>Indian</option>
