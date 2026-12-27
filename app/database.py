@@ -18,8 +18,11 @@ def init_db():
         )
     """)
     user_columns = [row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()]
-    if "allergens" not in user_columns:
-        conn.execute("ALTER TABLE users ADD COLUMN allergens TEXT DEFAULT '[]'")
+    for column, definition in (("allergens", "TEXT DEFAULT '[]'"), ("address", "TEXT DEFAULT ''"),
+                               ("email", "TEXT"), ("password_hash", "TEXT")):
+        if column not in user_columns:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS auth_tokens (
             token TEXT PRIMARY KEY,
