@@ -11,7 +11,7 @@ body{margin:0;padding:34px 20px 64px;background:radial-gradient(ellipse at 8% 0%
 main{max-width:1120px;margin:0 auto;padding:30px 34px 38px;background:rgba(255,255,255,.94);border:1px solid rgba(214,231,245,.95);border-radius:28px;box-shadow:var(--shadow)}
 .app-header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:26px}
 .brand{display:flex;align-items:center;gap:12px;font-weight:800;letter-spacing:-.04em;font-size:20px}
-.brand-mark{width:42px;height:42px;border-radius:14px;background:linear-gradient(145deg,#347eae,#174d75);color:#e8f7ff;display:grid;place-items:center;font-size:23px;box-shadow:0 7px 18px #173f3230}
+.brand-logo{width:54px;height:54px;object-fit:cover;border-radius:15px;box-shadow:0 6px 18px rgba(23,63,92,.16);flex:none}
 .brand-copy{display:flex;flex-direction:column;gap:1px;line-height:1.05}.brand-name{font-size:20px;font-weight:950;letter-spacing:.055em;color:#173f5c}.brand-byline{font-size:12px;font-style:normal;font-weight:500;letter-spacing:.015em;color:#7293a8;margin-left:9px}
 .header-note,.eyebrow{font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:800;color:var(--green2)}
 .header-note{display:flex;flex-direction:column;align-items:flex-end;gap:3px;text-align:right}.header-note .byline{font-size:10px;letter-spacing:.08em;text-transform:none;color:#7390a5;font-weight:700}
@@ -109,7 +109,7 @@ small{color:var(--muted)}
 </head>
 <body>
 <main>
-<header class="app-header"><div class="brand"><span class="brand-mark">✦</span><span class="brand-copy"><span class="brand-name">TWIGGY GENIE</span><span class="brand-byline">by Kalashh</span></span></div></header>
+<header class="app-header"><div class="brand"><img class="brand-logo" src="/static/twiggy-genie-mascot.webp" alt="Twiggy Genie mascot"><span class="brand-copy"><span class="brand-name">TWIGGY GENIE</span><span class="brand-byline">by Kalashh</span></span></div></header>
 <nav class="app-nav" aria-label="Main navigation">
 <button class="nav-tab active" data-tab="home" onclick="setActiveTab('home')">Discover</button>
 <button class="nav-tab" data-tab="orders" onclick="setActiveTab('orders')">Cart & Orders</button>
@@ -204,6 +204,7 @@ small{color:var(--muted)}
 function setActiveTab(name){
  document.querySelectorAll('.nav-tab').forEach(button=>button.classList.toggle('active',button.dataset.tab===name));
  document.querySelectorAll('.tab-panel').forEach(panel=>panel.classList.toggle('active',panel.dataset.panel===name));
+ if(name==='orders') loadCart();
  window.scrollTo({top:0,behavior:'smooth'});
 }
 
@@ -359,6 +360,7 @@ async function restoreSession(){
   const me=await response.json();
   if(!response.ok){if(response.status===401){handleExpiredSession();return;}throw new Error(me.detail||'Could not restore session');}
   saveAuth(accessToken,me,profile);
+  loadCart();
   document.getElementById('profileAuth').replaceChildren();
  }catch(e){document.getElementById('profileStatus').textContent='Could not restore your session. Please sign in again.';}
 }
@@ -706,18 +708,18 @@ async function removeCartItem(dishId) {
 }
 
 async function loadCart() {
-    if (!userId || !accessToken) return;
-
     const itemsBox = document.getElementById('cartItems');
-    itemsBox.textContent = 'Loading cart...';
+    if (!userId || !accessToken) { itemsBox.textContent = 'Sign in from My Profile to view your cart.'; document.getElementById('total').textContent='Total: ₹0'; return; }
+    itemsBox.textContent = 'Loading cart…';
 
     try {
-        const response = await fetch('/cart/' + userId, {
-            headers: {'Authorization': 'Bearer ' + accessToken}
+        const response = await fetch('/cart/' + encodeURIComponent(userId), {
+            headers: {'Authorization': 'Bearer ' + accessToken},
+            signal: AbortSignal.timeout(12000)
         });
-
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || 'Cart request failed');
+        const data = await response.json().catch(() => ({}));
+        if (response.status === 401) { handleExpiredSession(); return; }
+        if (!response.ok) throw new Error(data.detail || 'Cart request failed (' + response.status + ')');
 
         const items = Array.isArray(data) ? data : (data.items || data.cart || []);
         itemsBox.innerHTML = '';
