@@ -46,13 +46,31 @@ button:active{transform:translateY(0)}
 #menu .dish{margin:0}
 small{color:var(--muted)}
 @media(max-width:650px){body{padding:12px 10px 36px}main{padding:18px 15px 24px;border-radius:20px}.app-header{margin-bottom:16px}.header-note{display:none}.hero{padding:26px 22px;border-radius:18px}.hero h1{font-size:34px}main>label{display:flex;width:100%;margin:7px 0}main>label input,main>label select{width:100%}#cart{padding:16px}button{margin:4px 4px 4px 0}#menu{grid-template-columns:1fr}}
+
+.app-nav{display:flex;gap:8px;padding:7px;margin:0 0 24px;background:#f0f3ec;border:1px solid var(--line);border-radius:14px;position:sticky;top:8px;z-index:5}
+.app-nav .nav-tab{flex:1;margin:0;background:transparent;color:#526158;box-shadow:none}
+.app-nav .nav-tab.active{background:var(--green);color:#fff;box-shadow:0 4px 10px #173f321c}
+.tab-panel{display:none}
+.tab-panel.active{display:block;animation:panelIn .18s ease-out}
+@keyframes panelIn{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+#homePanel>h2:first-child{margin-top:0}
+#profilePanel>h2:first-child{margin-top:0}
+#ordersPanel #cart{margin-top:0}
+@media(max-width:650px){.app-nav{top:4px}.app-nav .nav-tab{padding:10px 6px;font-size:12px}}
 </style>
 </head>
 <body>
 <main>
 <header class="app-header"><div class="brand"><span class="brand-mark">✦</span><span>twiggy<span style="color:#6b8e55">.</span>genie</span></div><span class="header-note">Your personal food concierge</span></header>
+<nav class="app-nav" aria-label="Main navigation">
+<button class="nav-tab active" data-tab="home" onclick="setActiveTab('home')">Discover</button>
+<button class="nav-tab" data-tab="orders" onclick="setActiveTab('orders')">Cart & Orders</button>
+<button class="nav-tab" data-tab="profile" onclick="setActiveTab('profile')">My Profile</button>
+</nav>
 <section class="hero"><div class="eyebrow">GOOD FOOD, THOUGHTFULLY CHOSEN</div><h1>Your cravings,<br>beautifully handled.</h1><p>Discover dishes that fit your taste, dietary needs and budget. Let Genie take care of the details.</p></section>
-<h2>Your food profile</h2>
+<section class="tab-panel" id="profilePanel" data-panel="profile">
+<h2>My Profile</h2>
+<p>Set your delivery city and food preferences. Genie uses these when finding dishes.</p>
 <p>Set your preferences once. Genie uses them to make smarter recommendations.</p>
 <label>City <input id="profileCity" value="Delhi"></label>
 <label>Address <input id="profileAddress" placeholder="Delivery address"></label>
@@ -63,7 +81,10 @@ small{color:var(--muted)}
 <label>Allergens (comma-separated) <input id="profileAllergens" placeholder="peanut, dairy"></label>
 <label>Budget (₹) <input id="profileBudget" type="number" min="0" value="500"></label>
 <button onclick="initUser()">Save Profile</button>
+</section>
 
+<section class="tab-panel active" id="homePanel" data-panel="home">
+<h2>What are you craving?</h2>
 <h3>Find Dishes</h3>
 <select id="language"><option value="en">English</option><option value="hinglish">Hinglish</option></select>
 <input id="msg" placeholder="What would you like to eat?">
@@ -88,7 +109,9 @@ small{color:var(--muted)}
 <option value="nonveg">Non-Vegetarian</option>
 </select>
 <div id="menu"></div>
+</section>
 
+<section class="tab-panel" id="ordersPanel" data-panel="orders">
 <div id="cart">
 <h3>Your Cart</h3>
 <div id="cartItems">Loading cart...</div>
@@ -106,9 +129,17 @@ small{color:var(--muted)}
 <button onclick="trackOrder()">Track Order</button>
 <div id="trackingResult"></div>
 </div>
+</section>
 </main>
 
 <script>
+
+function setActiveTab(name){
+ document.querySelectorAll('.nav-tab').forEach(button=>button.classList.toggle('active',button.dataset.tab===name));
+ document.querySelectorAll('.tab-panel').forEach(panel=>panel.classList.toggle('active',panel.dataset.panel===name));
+ window.scrollTo({top:0,behavior:'smooth'});
+}
+
 let userId = localStorage.getItem('twiggy_user_id');
 let accessToken = localStorage.getItem('twiggy_access_token');
 let deliveryCoordinates = null;
@@ -209,6 +240,7 @@ function saveAuth(token, me, profile){
  loadCart();
 }
 function showAuthPanel(profile){
+ setActiveTab('orders');
  const box=document.getElementById('cartItems'); box.replaceChildren();
  const heading=document.createElement('h3'); heading.textContent='Sign in or create an account';
  const name=document.createElement('input'); name.placeholder='Name (new account only)';
