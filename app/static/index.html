@@ -330,7 +330,7 @@ async function send(){
    method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
    body:JSON.stringify({message,history:recentHistory,city:profile.city||'Delhi',profile,language:document.getElementById('language').value,mcp_token:accessToken})
   });
-  if(!response.ok)throw new Error('Search failed');
+  if(!response.ok){const errorText=await response.text();throw new Error('Search failed ('+response.status+'): '+errorText.slice(0,500));}
   chat.replaceChildren();
   const trace=document.createElement('small'); trace.textContent='Tool trace: '; chat.appendChild(trace);
   const reply=document.createElement('p'); chat.appendChild(reply);
