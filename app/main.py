@@ -852,6 +852,20 @@ def time_based_suggestions():
         ideas = ["paneer", "dal", "noodles", "soup"]
     return {"meal": meal, "suggestions": ideas}
 
+@app.get("/api/weather-suggestions")
+async def weather_based_suggestions(city: str):
+    """Return optional weather-aware food ideas using Open-Meteo's public APIs."""
+    from app.weather import get_weather_suggestion
+
+    result = await get_weather_suggestion(city)
+    if result is None:
+        return {
+            "available": False,
+            "city": city,
+            "message": "Weather suggestions are temporarily unavailable."
+        }
+    return {"available": True, **result}
+
 
 def resolve_conversation_message(message: str, history: list) -> str:
     """Resolve short follow-ups and explicit dish substitutions from recent chat turns."""
