@@ -94,3 +94,16 @@ The evaluation script sends all 40 supplied sample intents to `POST /api/chat`, 
 ## License
 
 No license has been specified yet.
+
+
+## Feature status and AI usage log
+
+Implemented: FastAPI commerce API; dataset seeding; authenticated Streamable HTTP MCP endpoint at /mcp; required MCP tools; user-scoped carts and orders; diet/allergen/closed-restaurant checks; one-time cart-snapshot confirmations expiring after 10 minutes; separate confirmation above ₹2,000; email/password signup and login; profile lookup; streamed chat/tool trace; SSE order-status updates; browser speech input where supported; past-order usual-item lookup; 40-intent evaluation.
+
+The challenge token endpoint accepts exactly the profile fields diet (veg, jain, eggetarian, nonveg), allergens, city and budget, creates a fresh user, and returns {"token":"..."}. Use Authorization: Bearer <token> for MCP requests. Example: POST /api/eval/token with JSON {"diet":"veg","allergens":["peanut"],"city":"Delhi","budget":500}.
+
+Not implemented: hosted-LLM reasoning, full arbitrary multi-turn dish substitutions, speech output, group-order share links, and weather-based suggestions. The current Genie is deterministic. Live hosting, public incognito verification, and external MCP-client certification must be completed in the deployment environment.
+
+AI usage log: ChatGPT assisted with code review, implementation, debugging, tests, and documentation. No hosted LLM API is invoked by the deterministic Genie or evaluation path.
+
+Additional UI features: shareable group-order links (friends can add dishes; the owner merges the group into their cart), time-of-day meal suggestions at /api/suggestions, optional browser speech input and speech output, and live SSE order tracking. Browser speech support varies by browser.

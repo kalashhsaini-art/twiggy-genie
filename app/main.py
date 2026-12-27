@@ -1,4 +1,6 @@
 import math
+import time
+from typing import Literal
 from fastapi.responses import JSONResponse
 from fastapi import Request
 import uuid
@@ -26,7 +28,9 @@ app = FastAPI(title="Twiggy Genie API")
 async def verify_bearer_token(request, call_next):
     path = request.url.path
 
-    if path.startswith("/cart/") or path.startswith("/orders/"):
+    if (path.startswith("/cart/") or path.startswith("/orders/") or path == "/api/me"
+            or path.startswith("/api/preferences/") or path == "/groups"
+            or (path.startswith("/groups/") and path.endswith("/merge"))):
         auth = request.headers.get("Authorization", "")
 
         if not auth.startswith("Bearer "):
@@ -334,9 +338,9 @@ def preview_order(user_id: int, request: Request):
     confirmation_id = str(uuid.uuid4())
 
     conn.execute("""
-        INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot)
-        VALUES (?, ?, ?, ?)
-    """, (user_id, confirmation_id, total, cart_snapshot))
+        INSERT INTO order_previews (user_id, confirmation_id, total, cart_snapshot, expires_at)
+        VALUES (?, ?, ?, ?, ?)
+    """, (user_id, confirmation_id, total, cart_snapshot, time.time() + 600))
 
     conn.commit()
     conn.close()
@@ -364,6 +368,11 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     if preview["user_id"] != request.state.user_id:
         conn.close()
         raise HTTPException(status_code=403, detail="Access denied")
+    if not preview["expires_at"] or time.time() >= float(preview["expires_at"]):
+        conn.execute("DELETE FROM order_previews WHERE confirmation_id = ?", (confirmation_id,))
+        conn.commit()
+        conn.close()
+        raise HTTPException(status_code=400, detail="Confirmation expired. Preview the order again.")
 
     user_id = preview["user_id"]
     validate_user_cart(conn, user_id)
@@ -443,6 +452,70 @@ def place_order(confirmation_id: str, request: Request, delivery_lat: float | No
     }
 
 
+@app.post("/api/chat/stream")
+async def genie_chat_stream(payload: dict):
+    import asyncio
+    import json
+    from fastapi.responses import StreamingResponse
+
+    async def events():
+        result = await genie_chat(payload)
+        if str(payload.get("language", "en")).lower() == "hinglish":
+            if result.get("needs_clarification"):
+                result["reply"] = "Aap kis dish ya cuisine ko prefer karenge? Thoda aur bata dijiye."
+            elif result.get("results"):
+                result["reply"] = str(len(result["results"])) + " matching dishes mil gayi hain. Cart review karke checkout se pehle confirm karna hoga."
+            else:
+                result["reply"] = "Aapke preferences aur restrictions ke hisaab se dish nahi mili. Kya budget, dish ya city change karein?"
+        calls = int(result.get("mcp_tool_calls", 0))
+        if calls:
+            yield "event: tool\ndata: " + json.dumps({"name": "search_restaurants", "status": "complete"}) + "\n\n"
+            for _ in range(max(0, calls - 1)):
+                yield "event: tool\ndata: " + json.dumps({"name": "get_menu", "status": "complete"}) + "\n\n"
+        reply = str(result.get("reply", ""))
+        for start in range(0, len(reply), 24):
+            yield "event: token\ndata: " + json.dumps({"text": reply[start:start + 24]}) + "\n\n"
+            await asyncio.sleep(0.025)
+        payload_out = {k: v for k, v in result.items() if k != "reply"}
+        yield "event: result\ndata: " + json.dumps(payload_out, ensure_ascii=False) + "\n\n"
+        yield "event: done\ndata: {}\n\n"
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
+@app.get("/orders/stream/{order_id}")
+async def stream_order_status(order_id: int, request: Request):
+    import asyncio
+    import json
+    from fastapi.responses import StreamingResponse
+
+    async def events():
+        stages = ["PLACED", "ACCEPTED", "PREPARING", "OUT_FOR_DELIVERY", "DELIVERED"]
+        for _ in range(len(stages)):
+            conn = get_db()
+            try:
+                row = conn.execute("SELECT status FROM orders WHERE id = ? AND user_id = ?",
+                                   (order_id, request.state.user_id)).fetchone()
+                if not row:
+                    yield "event: error\ndata: " + json.dumps({"message": "Order not found"}) + "\n\n"
+                    return
+                status = row["status"]
+                if status in stages and status != "DELIVERED":
+                    status = stages[stages.index(status) + 1]
+                    conn.execute("UPDATE orders SET status = ? WHERE id = ?", (status, order_id))
+                    conn.commit()
+                yield "event: status\ndata: " + json.dumps({"order_id": order_id, "status": status}) + "\n\n"
+                if status in ("DELIVERED", "CANCELLED"):
+                    return
+            finally:
+                conn.close()
+            await asyncio.sleep(3)
+
+    return StreamingResponse(events(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+
+
 @app.get("/orders/track/{order_id}")
 def track_order(order_id: int, request: Request):
     conn = get_db()
@@ -507,11 +580,89 @@ def cancel_order(order_id: int, request: Request):
 
 
 class EvalProfile(BaseModel):
-    name: str = "Twiggy User"
-    city: str = "Delhi"
-    diet: str = "any"
-    allergens: list[str] = []
+    city: str = Field(min_length=1, max_length=100)
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"]
+    allergens: list[str] = Field(default_factory=list)
     budget: int = Field(default=500, ge=0)
+    address: str = Field(default="", max_length=300)
+
+
+class AccountSignup(BaseModel):
+    name: str = Field(min_length=1, max_length=100)
+    email: str = Field(min_length=5, max_length=254)
+    password: str = Field(min_length=8, max_length=128)
+    city: str = Field(min_length=1, max_length=100)
+    address: str = Field(default="", max_length=300)
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] = "veg"
+    allergens: list[str] = Field(default_factory=list)
+    budget: int = Field(default=500, ge=0)
+
+
+class AccountLogin(BaseModel):
+    email: str
+    password: str
+
+
+def _password_digest(password: str, salt: bytes | None = None) -> str:
+    import hashlib
+    import secrets
+    salt = salt or secrets.token_bytes(16)
+    digest = hashlib.pbkdf2_hmac("sha256", password.encode(), salt, 240000)
+    return salt.hex() + "$" + digest.hex()
+
+
+def _password_matches(password: str, stored: str) -> bool:
+    import hmac
+    try:
+        salt_hex, digest_hex = stored.split("$", 1)
+        return hmac.compare_digest(_password_digest(password, bytes.fromhex(salt_hex)).split("$", 1)[1], digest_hex)
+    except (ValueError, TypeError):
+        return False
+
+
+def _issue_user_token(conn, user_id: int) -> str:
+    import secrets
+    token = secrets.token_urlsafe(32)
+    conn.execute("INSERT INTO auth_tokens (token, user_id) VALUES (?, ?)", (token, user_id))
+    return token
+
+
+@app.post("/auth/signup")
+def signup(account: AccountSignup):
+    import json
+    import re
+    email = account.email.strip().lower()
+    if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+        raise HTTPException(status_code=422, detail="Enter a valid email address")
+    conn = get_db()
+    try:
+        if conn.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone():
+            raise HTTPException(status_code=409, detail="An account with this email already exists")
+        cursor = conn.execute("""INSERT INTO users
+            (name, city, diet, budget, allergens, address, email, password_hash)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+            (account.name, account.city, account.diet, account.budget,
+             json.dumps(account.allergens), account.address, email, _password_digest(account.password)))
+        token = _issue_user_token(conn, cursor.lastrowid)
+        conn.commit()
+        return {"token": token}
+    finally:
+        conn.close()
+
+
+@app.post("/auth/login")
+def login(account: AccountLogin):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, password_hash FROM users WHERE email = ?",
+                           (account.email.strip().lower(),)).fetchone()
+        if not row or not row["password_hash"] or not _password_matches(account.password, row["password_hash"]):
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+        token = _issue_user_token(conn, row["id"])
+        conn.commit()
+        return {"token": token}
+    finally:
+        conn.close()
 
 
 @app.post("/api/eval/token")
@@ -519,7 +670,8 @@ def eval_token(profile: EvalProfile | None = None):
     import secrets
     import json
 
-    profile = profile or EvalProfile()
+    if profile is None:
+        raise HTTPException(status_code=422, detail="A profile is required")
     conn = get_db()
     try:
         conn.execute("""
@@ -529,10 +681,10 @@ def eval_token(profile: EvalProfile | None = None):
             )
         """)
         cursor = conn.execute(
-            """INSERT INTO users (name, city, diet, budget, allergens)
-               VALUES (?, ?, ?, ?, ?)""",
-            (profile.name, profile.city, profile.diet, profile.budget,
-             json.dumps(profile.allergens))
+            """INSERT INTO users (name, city, diet, budget, allergens, address)
+               VALUES (?, ?, ?, ?, ?, ?)""",
+            ("Twiggy User", profile.city, profile.diet, profile.budget,
+             json.dumps(profile.allergens), profile.address)
         )
         user_id = cursor.lastrowid
         token = secrets.token_urlsafe(32)
@@ -541,9 +693,156 @@ def eval_token(profile: EvalProfile | None = None):
             (token, user_id)
         )
         conn.commit()
-        return {"user_id": user_id, "access_token": token, "token_type": "Bearer"}
+        return {"token": token}
     finally:
         conn.close()
+
+
+@app.get("/api/me")
+def current_user(request: Request):
+    conn = get_db()
+    try:
+        row = conn.execute("SELECT id, name, city, address, diet, budget, allergens FROM users WHERE id = ?",
+                           (request.state.user_id,)).fetchone()
+        if not row:
+            raise HTTPException(status_code=404, detail="User not found")
+        return dict(row)
+    finally:
+        conn.close()
+
+
+@app.get("/api/preferences/usual")
+def usual_order(request: Request):
+    conn = get_db()
+    try:
+        row = conn.execute("""
+            SELECT oi.dish_id, d.name, COUNT(*) AS order_count
+            FROM orders o JOIN order_items oi ON oi.order_id = o.id
+            JOIN dishes d ON d.id = oi.dish_id
+            WHERE o.user_id = ? AND o.status != 'CANCELLED'
+            GROUP BY oi.dish_id, d.name ORDER BY order_count DESC, d.name LIMIT 1
+        """, (request.state.user_id,)).fetchone()
+        return dict(row) if row else {"message": "No previous orders yet."}
+    finally:
+        conn.close()
+
+
+class GroupItem(BaseModel):
+    contributor_name: str = Field(default="Guest", min_length=1, max_length=80)
+    dish_id: str
+    quantity: int = Field(default=1, ge=1, le=50)
+
+
+@app.post("/groups")
+def create_group_order(request: Request):
+    import secrets
+    conn = get_db()
+    try:
+        token = secrets.token_urlsafe(24)
+        cursor = conn.execute(
+            "INSERT INTO group_orders (owner_user_id, share_token, expires_at) VALUES (?, ?, ?)",
+            (request.state.user_id, token, time.time() + 86400))
+        conn.commit()
+        return {"group_id": cursor.lastrowid, "share_token": token,
+                "share_url": str(request.base_url).rstrip("/") + "/ui?group=" + token,
+                "expires_in_hours": 24}
+    finally:
+        conn.close()
+
+
+@app.get("/groups/{share_token}")
+def view_group_order(share_token: str):
+    conn = get_db()
+    try:
+        group = conn.execute("SELECT * FROM group_orders WHERE share_token = ?",
+                             (share_token,)).fetchone()
+        if not group or group["status"] != "OPEN" or time.time() >= group["expires_at"]:
+            raise HTTPException(status_code=404, detail="Group link is invalid, expired, or closed")
+        rows = conn.execute("""SELECT gi.contributor_name, gi.dish_id, gi.quantity,
+                                      d.name, d.price, d.price * gi.quantity AS subtotal
+                               FROM group_order_items gi JOIN dishes d ON d.id = gi.dish_id
+                               WHERE gi.group_id = ? ORDER BY gi.id""",
+                            (group["id"],)).fetchall()
+        return {"status": group["status"], "items": [dict(row) for row in rows],
+                "total": sum(row["subtotal"] for row in rows)}
+    finally:
+        conn.close()
+
+
+@app.post("/groups/{share_token}/items")
+def add_group_order_item(share_token: str, item: GroupItem):
+    conn = get_db()
+    try:
+        group = conn.execute("SELECT * FROM group_orders WHERE share_token = ?",
+                             (share_token,)).fetchone()
+        if not group or group["status"] != "OPEN" or time.time() >= group["expires_at"]:
+            raise HTTPException(status_code=404, detail="Group link is invalid, expired, or closed")
+        validate_dish_for_user(conn, group["owner_user_id"], item.dish_id)
+        restaurant = conn.execute("""SELECT r.is_open FROM restaurants r
+                                     JOIN dishes d ON d.restaurant_id = r.id
+                                     WHERE d.id = ?""", (item.dish_id,)).fetchone()
+        if not restaurant or str(restaurant["is_open"]).lower() not in ("1", "true", "yes", "open"):
+            raise HTTPException(status_code=400, detail="Restaurant is closed or unavailable")
+        conn.execute("""INSERT INTO group_order_items
+                        (group_id, contributor_name, dish_id, quantity)
+                        VALUES (?, ?, ?, ?)""",
+                     (group["id"], item.contributor_name, item.dish_id, item.quantity))
+        conn.commit()
+        return {"message": "Item added to shared order", "group_id": group["id"]}
+    finally:
+        conn.close()
+
+
+@app.post("/groups/{share_token}/merge")
+def merge_group_order(share_token: str, request: Request):
+    conn = get_db()
+    try:
+        group = conn.execute("SELECT * FROM group_orders WHERE share_token = ?",
+                             (share_token,)).fetchone()
+        if not group or group["owner_user_id"] != request.state.user_id:
+            raise HTTPException(status_code=404, detail="Group order not found")
+        if group["status"] != "OPEN" or time.time() >= group["expires_at"]:
+            raise HTTPException(status_code=400, detail="Group order is closed or expired")
+        rows = conn.execute("SELECT dish_id, SUM(quantity) AS quantity FROM group_order_items WHERE group_id = ? GROUP BY dish_id",
+                            (group["id"],)).fetchall()
+        if not rows:
+            raise HTTPException(status_code=400, detail="Shared order has no items")
+        for row in rows:
+            validate_dish_for_user(conn, request.state.user_id, row["dish_id"])
+            existing = conn.execute("SELECT quantity FROM cart WHERE user_id = ? AND dish_id = ?",
+                                    (request.state.user_id, row["dish_id"])).fetchone()
+            if existing:
+                conn.execute("UPDATE cart SET quantity = ? WHERE user_id = ? AND dish_id = ?",
+                             (int(existing["quantity"]) + int(row["quantity"]),
+                              request.state.user_id, row["dish_id"]))
+            else:
+                conn.execute("INSERT INTO cart (user_id, dish_id, quantity) VALUES (?, ?, ?)",
+                             (request.state.user_id, row["dish_id"], row["quantity"]))
+        conn.execute("UPDATE group_orders SET status = 'MERGED' WHERE id = ?", (group["id"],))
+        conn.commit()
+        return {"message": "Shared items merged into your cart. Preview before checkout.",
+                "items_merged": len(rows)}
+    finally:
+        conn.close()
+
+
+@app.get("/api/suggestions")
+def time_based_suggestions():
+    from datetime import datetime
+    hour = datetime.now().hour
+    if 5 <= hour < 11:
+        meal = "breakfast"
+        ideas = ["idli", "dosa", "paratha", "poha"]
+    elif 11 <= hour < 16:
+        meal = "lunch"
+        ideas = ["thali", "biryani", "rice bowl", "roti"]
+    elif 16 <= hour < 19:
+        meal = "evening snack"
+        ideas = ["sandwich", "chaat", "snacks"]
+    else:
+        meal = "dinner"
+        ideas = ["paneer", "dal", "noodles", "soup"]
+    return {"meal": meal, "suggestions": ideas}
 
 
 @app.post("/api/chat")

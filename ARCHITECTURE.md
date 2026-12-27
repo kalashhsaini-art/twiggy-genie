@@ -33,3 +33,16 @@ Restaurant names, descriptions, menu text, and dataset fields are untrusted cont
 ## Known integration boundary
 
 The included browser experience uses deterministic API-side filtering and explicit checkout confirmation. It does not claim to use an external hosted LLM, and it does not silently place orders. The evaluation script measures the implemented API behavior; it is not a substitute for a live human conversation test.
+
+
+## Extended data model and integrations
+
+The users table also stores email, salted PBKDF2 password hash, delivery address, allergens and budget. Email/password signup and login issue bearer tokens. The order_previews table stores a canonical cart snapshot and an expiry timestamp; confirmation IDs expire after 10 minutes and are single-use.
+
+The API exposes /api/chat/stream for SSE chat tokens and tool trace events, /orders/stream/{order_id} for server-pushed order lifecycle updates, and /api/preferences/usual for a simple most-frequently-ordered dish lookup. Browser speech input uses the Web Speech API when supported. The current agent is deterministic and does not invoke a hosted LLM.
+
+## Known remaining scope
+
+Full LLM-powered multi-turn substitutions, speech synthesis, group-order share links, and weather-based recommendations are not implemented. Production hosting and external MCP-client certification require environment-level setup and verification.
+
+Group orders use expiring share tokens. Friends can submit menu item IDs as guests; each item is checked against the owner's diet/allergen profile, and only the owner can merge the group into their cart. The API also provides time-of-day meal suggestions. Browser speech input/output depends on native Web Speech API support.

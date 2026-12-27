@@ -18,12 +18,48 @@ def init_db():
         )
     """)
     user_columns = [row["name"] for row in conn.execute("PRAGMA table_info(users)").fetchall()]
-    if "allergens" not in user_columns:
-        conn.execute("ALTER TABLE users ADD COLUMN allergens TEXT DEFAULT '[]'")
+    for column, definition in (("allergens", "TEXT DEFAULT '[]'"), ("address", "TEXT DEFAULT ''"),
+                               ("email", "TEXT"), ("password_hash", "TEXT")):
+        if column not in user_columns:
+            conn.execute(f"ALTER TABLE users ADD COLUMN {column} {definition}")
+    conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email) WHERE email IS NOT NULL")
     conn.execute("""
         CREATE TABLE IF NOT EXISTS auth_tokens (
             token TEXT PRIMARY KEY,
             user_id INTEGER NOT NULL
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS order_previews (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id INTEGER,
+            confirmation_id TEXT UNIQUE,
+            total INTEGER,
+            cart_snapshot TEXT,
+            expires_at REAL
+        )
+    """)
+    preview_columns = [row["name"] for row in conn.execute("PRAGMA table_info(order_previews)").fetchall()]
+    if "cart_snapshot" not in preview_columns:
+        conn.execute("ALTER TABLE order_previews ADD COLUMN cart_snapshot TEXT")
+    if "expires_at" not in preview_columns:
+        conn.execute("ALTER TABLE order_previews ADD COLUMN expires_at REAL NOT NULL DEFAULT 0")
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS group_orders (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            owner_user_id INTEGER NOT NULL,
+            share_token TEXT UNIQUE NOT NULL,
+            expires_at REAL NOT NULL,
+            status TEXT DEFAULT 'OPEN'
+        )
+    """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS group_order_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            group_id INTEGER NOT NULL,
+            contributor_name TEXT NOT NULL,
+            dish_id TEXT NOT NULL,
+            quantity INTEGER NOT NULL
         )
     """)
     conn.commit()
