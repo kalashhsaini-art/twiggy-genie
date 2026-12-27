@@ -279,6 +279,32 @@ const confirmation=confirm(
  }
 }
 
+async function updateCartItem(dishId, quantity) {
+ try {
+  const response=await fetch('/cart/update',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
+   body:JSON.stringify({user_id:Number(userId),dish_id:String(dishId),quantity:Number(quantity)})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Update failed');
+  loadCart();
+ } catch(e) { alert('Could not update cart: '+e.message); }
+}
+
+async function removeCartItem(dishId) {
+ try {
+  const response=await fetch('/cart/remove',{
+   method:'POST',
+   headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
+   body:JSON.stringify({user_id:Number(userId),dish_id:String(dishId)})
+  });
+  const data=await response.json();
+  if(!response.ok)throw new Error(data.detail||'Remove failed');
+  loadCart();
+ } catch(e) { alert('Could not remove item: '+e.message); }
+}
+
 async function loadCart() {
     if (!userId || !accessToken) return;
 
@@ -300,10 +326,21 @@ async function loadCart() {
             itemsBox.textContent = 'Your cart is empty.';
         } else {
             items.forEach(item => {
-                const row = document.createElement('p');
-                row.textContent = (item.name || item.dish_name || item.dish_id || 'Dish')
-                    + ' | Quantity: ' + (item.quantity ?? 1)
+                const row = document.createElement('div');
+                row.className = 'dish';
+                const info = document.createElement('p');
+                info.textContent = (item.name || item.dish_name || item.dish_id || 'Dish')
                     + ' | Subtotal: ₹' + (item.subtotal ?? item.price ?? 'N/A');
+                const qty = document.createElement('input');
+                qty.type = 'number'; qty.min = '1'; qty.value = item.quantity ?? 1;
+                qty.style.width = '65px';
+                const update = document.createElement('button');
+                update.textContent = 'Update quantity';
+                update.onclick = () => updateCartItem(item.dish_id || item.id, qty.value);
+                const remove = document.createElement('button');
+                remove.textContent = 'Remove';
+                remove.onclick = () => removeCartItem(item.dish_id || item.id);
+                row.append(info, qty, update, remove);
                 itemsBox.appendChild(row);
             });
         }
