@@ -575,27 +575,24 @@ async def genie_chat(payload: dict):
             rows.append(dish_row)
 
     results = []
+    cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
+    requested_cuisine = next((c for c in cuisine_filters if c in message.lower()), None)
     for row in rows:
         dish = dict(row)
-        cuisine_filters = ("chinese", "indian", "italian", "mexican", "continental")
-        requested_cuisine = next((c for c in cuisine_filters if c in message.lower()), None)
         if requested_cuisine and requested_cuisine not in str(dish.get("restaurant_cuisine", "")).lower():
             continue
         veg = norm(dish.get("veg_type", ""))
-        if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain"):
+        if diet in ("veg", "vegetarian", "jain") and veg not in ("veg", "vegetarian", "jain", "vegan"):
             continue
-        if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian"):
+        if diet in ("egg", "eggetarian") and veg not in ("veg", "vegetarian", "egg", "eggetarian", "vegan", "jain"):
             continue
-        if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg"):
+        if diet in ("nonveg", "nonvegetarian") and veg not in ("nonveg", "nonvegetarian", "veg", "vegetarian", "egg", "vegan", "jain"):
             continue
         if diet == "jain" and not bool(dish.get("jain_friendly")):
             continue
-        if diet == "vegan":
-            # Dataset labels do not certify vegan suitability; require an explicit vegan label.
-            if veg != "vegan":
-                continue
-        dish_allergens = words(dish.get("allergens"))
-        if allergens.intersection(dish_allergens):
+        if diet == "vegan" and veg != "vegan":
+            continue
+        if allergens.intersection(words(dish.get("allergens"))):
             continue
         if budget is not None and int(dish.get("price") or 0) > budget:
             continue
@@ -609,22 +606,21 @@ async def genie_chat(payload: dict):
             continue
         results.append(dish)
 
-        quantity_match = re.search(r"\b(\d+)\b", message)
-        requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
-        results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
-        for dish in results:
-            dish["requested_quantity"] = requested_quantity
-            dish["estimated_total"] = int(dish.get("price") or 0) * requested_quantity
-        if not results:
-            return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
-                    "results": [], "needs_clarification": True}
-        high_value = any(int(x.get("estimated_total") or 0) > 2000 for x in results[:20])
-        return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
-                "results": results[:20], "needs_confirmation_before_order": True,
-                "requires_high_value_confirmation": high_value,
+    quantity_match = re.search(r"\b(\d+)\b", message)
+    requested_quantity = int(quantity_match.group(1)) if quantity_match else 1
+    results.sort(key=lambda x: (-float(x.get("rating") or 0), int(x.get("price") or 0)))
+    for dish in results:
+        dish["requested_quantity"] = requested_quantity
+        dish["estimated_total"] = int(dish.get("price") or 0) * requested_quantity
+    if not results:
+        return {"reply": f"I couldn't find a matching dish in {city} within those restrictions. Would you like to change the dish, budget, or city?",
+                "results": [], "needs_clarification": True,
                 "mcp_tool_calls": mcp_tool_calls}
-    finally:
-        conn.close()
+    high_value = any(int(x.get("estimated_total") or 0) > 2000 for x in results[:20])
+    return {"reply": f"Found {len(results)} matching dishes in {city}. I have not placed an order; review a dish and confirm before checkout.",
+            "results": results[:20], "needs_confirmation_before_order": True,
+            "requires_high_value_confirmation": high_value,
+            "mcp_tool_calls": mcp_tool_calls}
 
 from fastapi.responses import FileResponse
 
